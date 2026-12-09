@@ -1,23 +1,28 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Digital Vote">
   <title>Digital Vote — Secure College Elections</title>
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap"
     rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
     :root {
-      --primary: #0F1B2D;
-      --primary-light: #1A2744;
-      --secondary: #1E40AF;
-      --secondary-light: #2563EB;
-      --accent: #0EA5E9;
-      --accent-light: #38BDF8;
+      --primary: #0B1F3A;
+      --primary-light: #14305A;
+      --secondary: #0F7A55;
+      --secondary-light: #0B6B49;
+      --accent: #1AA37A;
+      --accent-light: #34C79A;
       --success: #10B981;
       --success-bg: #ECFDF5;
       --warning: #F59E0B;
@@ -26,12 +31,12 @@
       --danger-bg: #FEF2F2;
       --purple: #7C3AED;
       --purple-bg: #F5F3FF;
-      --bg: #F0F4F8;
+      --bg: #F7F9FC;
       --bg-white: #FFFFFF;
       --card: rgba(255, 255, 255, 0.75);
       --card-solid: #FFFFFF;
       --card-hover: rgba(255, 255, 255, 0.9);
-      --text: #0F172A;
+      --text: #0B1F3A;
       --text-secondary: #475569;
       --text-muted: #94A3B8;
       --border: rgba(148, 163, 184, 0.22);
@@ -50,30 +55,6 @@
       --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
       --navbar-h: 64px;
-    }
-
-    [data-theme="dark"] {
-      --primary: #0B1120;
-      --primary-light: #111827;
-      --bg: #0B1120;
-      --bg-white: #111827;
-      --card: rgba(17, 24, 39, 0.8);
-      --card-solid: #1E293B;
-      --card-hover: rgba(30, 41, 59, 0.9);
-      --text: #F1F5F9;
-      --text-secondary: #CBD5E1;
-      --text-muted: #64748B;
-      --border: rgba(51, 65, 85, 0.5);
-      --border-strong: rgba(71, 85, 105, 0.6);
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-      --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
-      --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.35);
-      --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.4);
-      --success-bg: rgba(16, 185, 129, 0.1);
-      --warning-bg: rgba(245, 158, 11, 0.1);
-      --danger-bg: rgba(239, 68, 68, 0.1);
-      --purple-bg: rgba(124, 58, 237, 0.1);
     }
 
     *,
@@ -114,11 +95,11 @@
       color: var(--secondary-light);
       text-decoration: none;
       transition: color var(--transition)
-    }
+    }@media (hover:hover) {
 
     a:hover {
       color: var(--accent)
-    }
+    }}
 
     img {
       max-width: 100%;
@@ -160,7 +141,7 @@
     select:focus,
     textarea:focus {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12)
+      box-shadow: 0 0 0 3px rgba(26, 163, 122, 0.12)
     }
 
     input::placeholder {
@@ -282,12 +263,12 @@
       border-radius: var(--radius);
       box-shadow: var(--shadow);
       transition: all var(--transition)
-    }
+    }@media (hover:hover) {
 
     .glass:hover {
       box-shadow: var(--shadow-md);
       border-color: var(--border-strong)
-    }
+    }}
 
     .glass-solid {
       background: var(--card-solid);
@@ -318,68 +299,68 @@
     .btn-primary {
       background: var(--secondary);
       color: #fff;
-      box-shadow: 0 1px 3px rgba(30, 64, 175, 0.3)
-    }
+      box-shadow: 0 1px 3px rgba(15, 122, 85, 0.3)
+    }@media (hover:hover) {
 
     .btn-primary:hover {
       background: var(--secondary-light);
-      box-shadow: 0 4px 12px rgba(30, 64, 175, 0.35);
+      box-shadow: 0 4px 12px rgba(15, 122, 85, 0.35);
       transform: translateY(-1px)
-    }
+    }}
 
     .btn-accent {
       background: var(--accent);
       color: #fff;
-      box-shadow: 0 1px 3px rgba(14, 165, 233, 0.3)
-    }
+      box-shadow: 0 1px 3px rgba(26, 163, 122, 0.3)
+    }@media (hover:hover) {
 
     .btn-accent:hover {
       background: var(--accent-light);
-      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
+      box-shadow: 0 4px 12px rgba(26, 163, 122, 0.35);
       transform: translateY(-1px)
-    }
+    }}
 
     .btn-success {
       background: var(--success);
       color: #fff
-    }
+    }@media (hover:hover) {
 
     .btn-success:hover {
       filter: brightness(1.1);
       transform: translateY(-1px)
-    }
+    }}
 
     .btn-danger {
       background: var(--danger);
       color: #fff
-    }
+    }@media (hover:hover) {
 
     .btn-danger:hover {
       filter: brightness(1.1);
       transform: translateY(-1px)
-    }
+    }}
 
     .btn-outline {
       background: transparent;
       color: var(--text);
       border: 1px solid var(--border-strong)
-    }
+    }@media (hover:hover) {
 
     .btn-outline:hover {
       background: var(--card);
       border-color: var(--text-muted)
-    }
+    }}
 
     .btn-ghost {
       background: transparent;
       color: var(--text-secondary);
       padding: 0.5rem 0.75rem
-    }
+    }@media (hover:hover) {
 
     .btn-ghost:hover {
       background: var(--card);
       color: var(--text)
-    }
+    }}
 
     .btn-sm {
       padding: 0.4375rem 0.875rem;
@@ -425,7 +406,7 @@
     }
 
     .badge-info {
-      background: rgba(14, 165, 233, 0.1);
+      background: rgba(26, 163, 122, 0.1);
       color: var(--accent)
     }
 
@@ -541,60 +522,12 @@
       gap: 0.5rem
     }
 
-    .hamburger {
-      display: none;
-      padding: 0.5rem;
-      color: var(--text)
-    }
 
-    .mobile-menu {
-      display: none;
-      position: fixed;
-      top: var(--navbar-h);
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: var(--bg-white);
-      z-index: 999;
-      padding: 1.25rem;
-      overflow-y: auto;
-      flex-direction: column;
-      gap: 0.25rem
-    }
 
-    .mobile-menu.open {
-      display: flex
-    }
 
-    .mobile-menu a {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.875rem 1rem;
-      font-size: 1rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-      border-radius: var(--radius);
-      transition: all var(--transition)
-    }
 
-    .mobile-menu a:hover,
-    .mobile-menu a.active {
-      background: var(--card);
-      color: var(--text)
-    }
 
-    .mobile-overlay {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.4);
-      z-index: 998
-    }
 
-    .mobile-overlay.open {
-      display: block
-    }
 
     .page {
       display: none;
@@ -624,7 +557,7 @@
       right: -20%;
       width: 800px;
       height: 800px;
-      background: radial-gradient(circle, rgba(14, 165, 233, 0.08) 0%, transparent 70%);
+      background: radial-gradient(circle, rgba(26, 163, 122, 0.08) 0%, transparent 70%);
       pointer-events: none
     }
 
@@ -910,11 +843,11 @@
       justify-content: center;
       margin: 0 auto 1rem;
       transition: transform var(--transition)
-    }
+    }@media (hover:hover) {
 
     .feature-card:hover .f-icon {
       transform: scale(1.08)
-    }
+    }}
 
     .feature-card h3 {
       font-size: 1rem;
@@ -970,12 +903,12 @@
       border: 2px solid var(--border);
       box-shadow: var(--shadow);
       transition: all var(--transition)
-    }
+    }@media (hover:hover) {
 
     .how-step:hover .how-num {
       border-color: var(--secondary);
-      box-shadow: 0 0 0 4px rgba(30, 64, 175, 0.1)
-    }
+      box-shadow: 0 0 0 4px rgba(15, 122, 85, 0.1)
+    }}
 
     .how-step h4 {
       font-size: 0.875rem;
@@ -1098,7 +1031,7 @@
       width: 200px;
       height: 200px;
       border-radius: 50%;
-      background: linear-gradient(135deg, rgba(30, 64, 175, 0.08), rgba(14, 165, 233, 0.08));
+      background: linear-gradient(135deg, rgba(15, 122, 85, 0.08), rgba(26, 163, 122, 0.08));
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1213,11 +1146,11 @@
       padding: 1rem;
       border-radius: var(--radius);
       transition: background var(--transition)
-    }
+    }@media (hover:hover) {
 
     .trust-item:hover {
       background: var(--card)
-    }
+    }}
 
     .trust-item .ti-icon {
       width: 40px;
@@ -1275,7 +1208,7 @@
       right: -20%;
       width: 500px;
       height: 500px;
-      background: radial-gradient(circle, rgba(14, 165, 233, 0.15), transparent 70%);
+      background: radial-gradient(circle, rgba(26, 163, 122, 0.15), transparent 70%);
       pointer-events: none
     }
 
@@ -1302,10 +1235,6 @@
       background: var(--primary);
       color: rgba(255, 255, 255, 0.7);
       padding: 3.5rem 0 1.5rem
-    }
-
-    [data-theme="dark"] .site-footer {
-      background: #060D19
     }
 
     .footer-grid {
@@ -1347,11 +1276,11 @@
       color: rgba(255, 255, 255, 0.6);
       padding: 0.25rem 0;
       transition: color var(--transition)
-    }
+    }@media (hover:hover) {
 
     .footer-col a:hover {
       color: #fff
-    }
+    }}
 
     .footer-bottom {
       border-top: 1px solid rgba(255, 255, 255, 0.1);
@@ -1424,7 +1353,7 @@
       border-radius: 50%;
       object-fit: cover;
       border: 2px solid var(--border);
-      background: linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(15, 23, 42, 0.04));
+      background: linear-gradient(135deg, rgba(26, 163, 122, 0.08), rgba(15, 23, 42, 0.04));
       display: block;
       box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12)
     }
@@ -1798,18 +1727,18 @@
       align-items: center;
       gap: 1rem;
       transition: all var(--transition)
-    }
+    }@media (hover:hover) {
 
     .pos-card:hover {
       border-color: var(--secondary);
       box-shadow: var(--shadow-md)
-    }
+    }}
 
     .pos-card .pc-icon {
       width: 44px;
       height: 44px;
       border-radius: 12px;
-      background: rgba(30, 64, 175, 0.08);
+      background: rgba(15, 122, 85, 0.08);
       color: var(--secondary);
       display: flex;
       align-items: center;
@@ -1918,17 +1847,17 @@
       position: relative;
       transition: all var(--transition);
       border: 2px solid var(--border)
-    }
+    }@media (hover:hover) {
 
     .candidate-vote-card:hover {
       border-color: var(--border-strong);
       box-shadow: var(--shadow-md)
-    }
+    }}
 
     .candidate-vote-card.selected {
       border-color: var(--secondary);
-      background: rgba(30, 64, 175, 0.03);
-      box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.1)
+      background: rgba(15, 122, 85, 0.03);
+      box-shadow: 0 0 0 3px rgba(15, 122, 85, 0.1)
     }
 
     .candidate-vote-card .cvc-radio {
@@ -2219,7 +2148,7 @@
 
     .result-candidate.winner-2 {
       border-color: var(--accent);
-      background: rgba(14, 165, 233, 0.05)
+      background: rgba(26, 163, 122, 0.05)
     }
 
     .result-candidate.winner-3 {
@@ -2439,15 +2368,15 @@
       border-radius: 8px;
       transition: all var(--transition);
       margin-bottom: 0.125rem
-    }
+    }@media (hover:hover) {
 
     .admin-sidebar-nav a:hover {
       background: var(--card);
       color: var(--text)
-    }
+    }}
 
     .admin-sidebar-nav a.active {
-      background: rgba(30, 64, 175, 0.08);
+      background: rgba(15, 122, 85, 0.08);
       color: var(--secondary);
       font-weight: 600
     }
@@ -2612,11 +2541,11 @@
 
     .admin-table tr:last-child td {
       border-bottom: none
-    }
+    }@media (hover:hover) {
 
     .admin-table tr:hover td {
       background: var(--card)
-    }
+    }}
 
     .table-actions {
       display: flex;
@@ -2633,17 +2562,17 @@
       color: var(--text-muted);
       background: transparent;
       transition: all var(--transition)
-    }
+    }@media (hover:hover) {
 
     .table-actions button:hover {
       background: var(--card);
       color: var(--text)
-    }
+    }}@media (hover:hover) {
 
     .table-actions button.danger-btn:hover {
       background: var(--danger-bg);
       color: var(--danger)
-    }
+    }}
 
     .modal-overlay {
       position: fixed;
@@ -2875,12 +2804,12 @@
       font-size: 0.875rem;
       cursor: pointer;
       transition: all var(--transition)
-    }
+    }@media (hover:hover) {
 
     .vh-item:hover {
       background: var(--card-hover);
       box-shadow: var(--shadow-sm)
-    }
+    }}
 
     .vh-item img {
       width: 28px;
@@ -2909,7 +2838,7 @@
       content: '';
       position: absolute;
       inset: 0;
-      background: linear-gradient(135deg, #070D1A 0%, #0F1B2D 40%, #111827 100%)
+      background: linear-gradient(135deg, #070D1A 0%, #0B1F3A 40%, #111827 100%)
     }
 
     .admin-login-page::after {
@@ -2919,7 +2848,7 @@
       right: -10%;
       width: 600px;
       height: 600px;
-      background: radial-gradient(circle, rgba(30, 64, 175, 0.15), transparent 70%);
+      background: radial-gradient(circle, rgba(15, 122, 85, 0.15), transparent 70%);
       pointer-events: none
     }
 
@@ -2940,7 +2869,7 @@
       justify-content: center;
       margin: 0 auto 2rem;
       color: #fff;
-      box-shadow: 0 0 60px rgba(30, 64, 175, 0.3);
+      box-shadow: 0 0 60px rgba(15, 122, 85, 0.3);
       position: relative
     }
 
@@ -2999,7 +2928,7 @@
 
     .alp-card input:focus {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15)
+      box-shadow: 0 0 0 3px rgba(26, 163, 122, 0.15)
     }
 
     .alp-card input::placeholder {
@@ -3029,11 +2958,11 @@
     .alp-back a {
       color: rgba(255, 255, 255, 0.4);
       font-size: 0.8125rem
-    }
+    }@media (hover:hover) {
 
     .alp-back a:hover {
       color: rgba(255, 255, 255, 0.8)
-    }
+    }}
 
     .alp-dots {
       position: absolute;
@@ -3126,11 +3055,11 @@
       font-size: 0.8125rem;
       font-weight: 600;
       color: rgba(255, 255, 255, 0.7)
-    }
+    }@media (hover:hover) {
 
     .mlogin-back:hover {
       color: #fff
-    }
+    }}
 
     .mlogin-box {
       position: relative;
@@ -3223,11 +3152,11 @@
     .mlogin-row a {
       color: rgba(255, 255, 255, 0.75);
       font-style: italic
-    }
+    }@media (hover:hover) {
 
     .mlogin-row a:hover {
       color: #fff
-    }
+    }}
 
     .mlogin-btn {
       display: flex;
@@ -3243,12 +3172,12 @@
       font-size: 0.9375rem;
       font-weight: 700;
       transition: all var(--transition)
-    }
+    }@media (hover:hover) {
 
     .mlogin-btn:hover {
       background: #eef2f7;
       transform: translateY(-1px)
-    }
+    }}
 
     .mlogin-foot {
       margin-top: 1.5rem;
@@ -3276,15 +3205,6 @@
       color: rgba(255, 255, 255, 0.5)
     }
 
-    @media(max-width:480px) {
-      .mlogin-card {
-        padding: 2rem 1.5rem
-      }
-
-      .mlogin-title {
-        font-size: 1.25rem
-      }
-    }
 
 
     .profile-photo-wrap {
@@ -3316,11 +3236,11 @@
       justify-content: center;
       border: 2px solid var(--card-solid);
       cursor: pointer
-    }
+    }@media (hover:hover) {
 
     .profile-photo-edit:hover {
       background: var(--secondary-light)
-    }
+    }}
 
     @media(prefers-reduced-motion:reduce) {
 
@@ -3333,7 +3253,297 @@
       }
     }
 
-    @media(max-width:1024px) {
+
+    /* ===== Mobile app layer: components ===== */
+    :root {
+      --tabbar-h: 56px;
+      --voting-bar-h: 68px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px)
+    }
+
+    html {
+      color-scheme: light
+    }
+
+
+    body {
+      -webkit-tap-highlight-color: transparent
+    }
+
+    body.modal-open,
+    body.drawer-open {
+      overflow: hidden
+    }
+
+    /* The admin layout manages its own top offset */
+    #page-admin {
+      padding-top: 0
+    }
+
+    .page.active {
+      animation: page-in 0.22s ease
+    }
+
+    @keyframes page-in {
+      from {
+        opacity: 0
+      }
+
+      to {
+        opacity: 1
+      }
+    }
+
+    .voting-bottom .v-progress {
+      margin-bottom: 0
+    }
+
+    .voting-page {
+      padding-bottom: calc(var(--voting-bar-h) + 1.25rem + var(--safe-bottom))
+    }
+
+    .btn-label {
+      display: inline
+    }
+
+    /* Bottom tab bar (shown on phones via body.show-tabbar) */
+    .tabbar {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 1100;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: var(--card-solid);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.06);
+      padding: 0.25rem 0.5rem var(--safe-bottom)
+    }
+
+    .tabbar a {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.1875rem;
+      height: var(--tabbar-h);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-radius: 12px;
+      transition: color var(--transition)
+    }
+
+    .tabbar a svg {
+      width: 22px;
+      height: 22px
+    }
+
+    .tabbar a span {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap
+    }
+
+    .tabbar a.active {
+      color: var(--secondary)
+    }
+
+    .tabbar a.active::before {
+      content: '';
+      position: absolute;
+      top: 0.1875rem;
+      width: 18px;
+      height: 3px;
+      border-radius: 3px;
+      background: var(--secondary)
+    }
+
+    .tabbar a:active {
+      background: var(--card)
+    }
+
+    /* Admin drawer backdrop */
+    .admin-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      z-index: 1000
+    }
+
+    .admin-backdrop.open {
+      display: block
+    }
+
+    .admin-sidebar-toggle,
+    .sidebar-close {
+      display: none
+    }
+
+    /* Segmented filter pills */
+    .seg-control {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 2rem;
+      flex-wrap: wrap
+    }
+
+    .seg-control .btn {
+      border-radius: var(--radius-full)
+    }
+
+    /* Login: floating labels + password toggle */
+    .mlogin-field {
+      position: relative;
+      padding-top: 1.125rem;
+      margin-bottom: 1.5rem
+    }
+
+    .mlogin-field input {
+      min-height: 2.75rem
+    }
+
+    .mlogin-field label {
+      position: absolute;
+      left: 0;
+      top: 1.75rem;
+      font-size: 0.9375rem;
+      color: rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+      transition: top var(--transition), font-size var(--transition), color var(--transition)
+    }
+
+    .mlogin-field:focus-within label,
+    .mlogin-field input:not(:placeholder-shown)+label {
+      top: 0.375rem;
+      font-size: 0.6875rem;
+      color: rgba(255, 255, 255, 0.85);
+      letter-spacing: 0.02em
+    }
+
+    .mlogin-field.has-pw input {
+      padding-right: 2.5rem
+    }
+
+    .pw-toggle {
+      position: absolute;
+      right: -0.5rem;
+      bottom: -0.125rem;
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.55);
+      border-radius: 12px
+    }
+
+    .pw-toggle:active {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff
+    }
+
+    /* Inline text links on the login card: a 44px hit area without changing the layout */
+    .mlogin-row a,
+    .mlogin-switch a {
+      display: inline-block;
+      padding: 0.75rem 0;
+      margin: -0.75rem 0
+    }
+
+    .profile-photo-edit::after {
+      content: '';
+      position: absolute;
+      inset: -7px;
+      border-radius: 50%
+    }
+
+    /* Shared layout helpers (replace inline styles that could not respond) */
+    .admin-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+      gap: 0.75rem
+    }
+
+    .admin-search {
+      display: flex;
+      gap: 0.5rem;
+      flex: 1;
+      max-width: 320px
+    }
+
+    .admin-actions-row {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+      gap: 1rem
+    }
+
+    .monitor-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem
+    }
+
+    .monitor-title {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-size: 1.125rem
+    }
+
+    .profile-card {
+      padding: 2rem;
+      text-align: center;
+      margin-bottom: 1.5rem
+    }
+
+    .pos-card>div:last-child {
+      flex: 1;
+      min-width: 0
+    }
+
+    .pc-chevron {
+      display: none
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 1rem
+    }
+
+    .pos-box {
+      max-height: 220px
+    }
+
+    /* Pressed feedback for tappable cards (touch has no hover) */
+    .election-card:active,
+    .pos-card:active,
+    .candidate-vote-card:active,
+    .vh-item:active {
+      transform: scale(0.985);
+      transition: transform 0.12s ease
+    }
+
+    /* ===== Mobile app layer: tablet ===== */
+    @media (max-width:1024px) {
       .hero-grid {
         grid-template-columns: 1fr;
         text-align: center
@@ -3352,11 +3562,11 @@
       }
 
       .features-grid {
-        grid-template-columns: repeat(2, 1fr)
+        grid-template-columns: repeat(2, minmax(0, 1fr))
       }
 
       .stats-grid {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 1rem
       }
 
@@ -3366,55 +3576,504 @@
       }
 
       .trust-visual {
-        height: 280px
+        height: 280px;
+        transform: scale(0.72)
       }
 
       .footer-grid {
-        grid-template-columns: 1fr 1fr
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)
       }
 
       .dash-stats {
-        grid-template-columns: repeat(2, 1fr)
+        grid-template-columns: repeat(2, minmax(0, 1fr))
       }
 
       .ed-stats {
-        grid-template-columns: repeat(2, 1fr)
+        grid-template-columns: repeat(2, minmax(0, 1fr))
       }
 
       .results-summary {
-        grid-template-columns: repeat(2, 1fr)
+        grid-template-columns: repeat(2, minmax(0, 1fr))
       }
 
-      .chart-grid {
-        grid-template-columns: 1fr
-      }
-
+      /* minmax(0, …): a Chart.js canvas has a 300px intrinsic width and would otherwise
+         widen the track (and with it the whole page) on small phones */
+      .chart-grid,
       .admin-chart-grid {
-        grid-template-columns: 1fr
+        grid-template-columns: minmax(0, 1fr)
+      }
+
+      .chart-card,
+      .admin-chart-card,
+      .chart-wrap {
+        min-width: 0
+      }
+
+      .chart-wrap canvas,
+      .admin-chart-card canvas {
+        max-width: 100%
       }
 
       .admin-stat-grid {
-        grid-template-columns: repeat(2, 1fr)
+        grid-template-columns: repeat(2, minmax(0, 1fr))
+      }
+
+      /* let wide tables scroll inside .admin-table-wrap instead of widening the page */
+      .admin-main,
+      .admin-panel {
+        min-width: 0
+      }
+
+      /* Touch sizing: 16px inputs avoid iOS focus zoom, 44px targets */
+      input,
+      select,
+      textarea {
+        font-size: 1rem;
+        min-height: 46px
+      }
+
+      .filter-bar select {
+        font-size: 1rem
+      }
+
+      .btn {
+        min-height: 44px
+      }
+
+      .btn-sm {
+        min-height: 44px
+      }
+
+      .mlogin-back {
+        min-height: 44px;
+        padding: 0 0.625rem
+      }
+
+      /* 44px hit areas for controls that are visually smaller (desktop keeps its metrics) */
+      .navbar-brand {
+        min-height: 44px
+      }
+
+      .admin-top-profile {
+        min-width: 44px;
+        min-height: 44px
+      }
+
+      .seg-control .btn {
+        min-width: 44px
+      }
+
+      :root {
+        --avatar-size: 36px;
+        --avatar-pad: 4px
+      }
+
+      .btn-icon {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        flex-shrink: 0
+      }
+
+      .btn-lg {
+        min-height: 50px
+      }
+
+      .form-check {
+        min-height: 44px
+      }
+
+      .form-check input[type="checkbox"] {
+        width: 20px;
+        height: 20px
+      }
+
+      .table-actions button {
+        width: 44px;
+        height: 44px
       }
     }
 
-    @media(max-width:768px) {
+    /* ===== Mobile app layer: admin becomes a drawer, tables become cards ===== */
+    @media (max-width:900px) {
+      .admin-sidebar {
+        width: min(280px, 84vw);
+        transform: translateX(-100%);
+        box-shadow: var(--shadow-xl);
+        padding-top: var(--safe-top);
+        z-index: 1001
+      }
+
+      .admin-sidebar.open {
+        transform: translateX(0)
+      }
+
+      /* the menu must be above its backdrop (1000), below modals (2000) and toasts (3000) */
+      .admin-sidebar-toggle {
+        display: inline-flex
+      }
+
+      .sidebar-close {
+        display: inline-flex;
+        margin-left: auto;
+        color: var(--text-secondary)
+      }
+
+      .admin-main {
+        margin-left: 0
+      }
+
+      .admin-content {
+        padding: 1rem
+      }
+
+      .admin-topbar {
+        padding: 0 1rem
+      }
+
+      .admin-topbar-left {
+        min-width: 0;
+        flex: 1
+      }
+
+      .admin-topbar-left h2 {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis
+      }
+
+      #adminTopName {
+        display: none
+      }
+
+      .admin-toolbar>.btn {
+        margin-left: auto
+      }
+
+      .admin-search {
+        max-width: none;
+        flex-basis: 100%
+      }
+
+      .excel-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        width: 100%
+      }
+
+      .excel-actions .btn-primary {
+        grid-column: 1 / -1
+      }
+
+      .admin-actions-row .btn {
+        flex: 1 1 auto
+      }
+
+      .filter-bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 0.5rem;
+        margin-bottom: 0.875rem
+      }
+
+      .filter-bar input {
+        grid-column: 1 / -1;
+        min-width: 0
+      }
+
+      .filter-bar select {
+        width: 100%;
+        min-width: 0
+      }
+
+      .settings-grid {
+        grid-template-columns: 1fr
+      }
+
+      .monitor-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr))
+      }
+
+      .form-row,
+      .modal-form .form-row {
+        grid-template-columns: 1fr
+      }
+
+      /* Tables become stacked cards */
+      .admin-table-wrap {
+        overflow: visible;
+        border: 0;
+        border-radius: 0
+      }
+
+      .admin-table,
+      .admin-table tbody,
+      .admin-table tr,
+      .admin-table td {
+        display: block;
+        width: 100%
+      }
+
+      .admin-table thead {
+        display: none
+      }
+
+      .admin-table tr {
+        display: flex;
+        flex-direction: column;
+        background: var(--card-solid);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 0.5rem 1rem;
+        margin-bottom: 0.75rem;
+        box-shadow: var(--shadow-sm)
+      }
+
+      .admin-table td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.625rem 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.875rem;
+        text-align: right
+      }
+
+      .admin-table td:last-child {
+        border-bottom: 0
+      }
+
+      .admin-table td::before {
+        content: attr(data-label);
+        font-size: 0.6875rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        text-align: left;
+        flex-shrink: 0
+      }
+
+      .admin-table td.td-primary {
+        order: -2;
+        justify-content: flex-start;
+        text-align: left;
+        font-size: 1rem;
+        font-weight: 600;
+        padding: 0.5rem 0
+      }
+
+      .admin-table td.td-primary::before {
+        display: none
+      }
+
+      .admin-table td.td-sub {
+        order: -1;
+        justify-content: flex-start;
+        font-size: 0.8125rem;
+        color: var(--text-muted);
+        padding-top: 0
+      }
+
+      .admin-table tr:hover td {
+        background: transparent
+      }
+
+      .table-actions {
+        justify-content: flex-end;
+        gap: 0.5rem
+      }
+
+      .table-actions button {
+        border: 1px solid var(--border);
+        border-radius: 10px
+      }
+
+      .admin-sidebar-nav a,
+      .admin-sidebar-footer a {
+        min-height: 44px
+      }
+    }
+
+    /* ===== Mobile app layer: phone ===== */
+    @media (max-width:768px) {
+      :root {
+        --navbar-h: 56px
+      }
+
+      .container {
+        padding: 0 1rem
+      }
+
+      /* keep the room for the fixed voting bar (the shorthand above would reset it) */
+      .container.voting-page {
+        padding-bottom: calc(var(--voting-bar-h) + 1.25rem + var(--safe-bottom))
+      }
+
+      /* Compact app bar (handles notches in standalone mode) */
+      .navbar,
+      .admin-topbar {
+        box-sizing: content-box;
+        height: var(--navbar-h);
+        padding-top: var(--safe-top)
+      }
+
+      .navbar-inner {
+        padding: 0 0.875rem
+      }
+
+      .navbar-brand {
+        font-size: 1rem;
+        gap: 0.5rem
+      }
+
+      .navbar-brand .brand-icon {
+        width: 30px;
+        height: 30px
+      }
+
       .navbar-nav {
         display: none
       }
 
-      .hamburger {
-        display: flex
+      .navbar-right {
+        gap: 0.25rem
+      }
+
+      .navbar-right .btn-sm {
+        padding: 0.5rem 0.875rem
+      }
+
+      .nav-desktop-only {
+        display: none !important
+      }
+
+      .page {
+        padding-top: calc(var(--navbar-h) + var(--safe-top));
+        min-height: 100vh;
+        min-height: 100dvh
+      }
+
+      body.show-tabbar .tabbar {
+        display: grid
+      }
+
+      body.show-tabbar .page.active {
+        padding-bottom: calc(var(--tabbar-h) + 1rem + var(--safe-bottom))
+      }
+
+      body.show-tabbar .site-footer {
+        padding-bottom: calc(var(--tabbar-h) + 1.5rem + var(--safe-bottom))
+      }
+
+      .toast-container {
+        top: calc(var(--navbar-h) + var(--safe-top) + 0.75rem);
+        left: 1rem;
+        right: 1rem
+      }
+
+      .toast {
+        max-width: none;
+        padding: 0.875rem 1rem;
+        border-radius: 12px
+      }
+
+      /* Landing */
+      .hero {
+        padding: 2rem 0 1.75rem
+      }
+
+      .hero-badge {
+        margin-bottom: 1.125rem;
+        padding: 0.3125rem 0.875rem;
+        letter-spacing: 0.06em
+      }
+
+      .hero h1 {
+        font-size: clamp(1.875rem, 8.5vw, 2.5rem)
+      }
+
+      .hero-desc {
+        font-size: 1rem;
+        margin-bottom: 1.5rem
+      }
+
+      .hero-ctas {
+        flex-direction: column;
+        align-items: stretch
+      }
+
+      .hero-ctas .btn {
+        width: 100%
+      }
+
+      .stats-bar {
+        padding: 1.25rem 0
+      }
+
+      .stats-grid {
+        gap: 0.625rem
+      }
+
+      .stat-item {
+        background: var(--card-solid);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 0.875rem 0.5rem
+      }
+
+      .stat-num {
+        font-size: 1.5rem
+      }
+
+      .stat-label {
+        font-size: 0.75rem
+      }
+
+      .section {
+        padding: 2.5rem 0
+      }
+
+      .section-header {
+        margin-bottom: 1.75rem
+      }
+
+      .section-header p {
+        font-size: 0.9375rem
       }
 
       .features-grid {
-        grid-template-columns: 1fr
+        grid-template-columns: 1fr;
+        gap: 0.75rem
+      }
+
+      .feature-card {
+        padding: 1.125rem;
+        text-align: left;
+        display: flex;
+        gap: 0.875rem;
+        align-items: flex-start
+      }
+
+      .feature-card .f-icon {
+        margin: 0;
+        flex-shrink: 0;
+        width: 48px;
+        height: 48px
+      }
+
+      .feature-card h3 {
+        font-size: 0.9375rem
+      }
+
+      .feature-card p {
+        font-size: 0.8125rem
       }
 
       .how-grid {
         flex-direction: column;
-        align-items: center;
-        gap: 1rem
+        gap: 0
       }
 
       .how-grid::before {
@@ -3422,74 +4081,84 @@
       }
 
       .how-step {
+        flex: none;
         max-width: 100%;
         display: flex;
         align-items: center;
         gap: 1rem;
-        text-align: left
+        text-align: left;
+        padding: 0.625rem 0
+      }
+
+      .how-step:not(:last-child)::after {
+        content: '';
+        position: absolute;
+        left: 23px;
+        top: calc(50% + 24px);
+        bottom: calc(-50% + 24px);
+        width: 2px;
+        background: var(--border)
       }
 
       .how-num {
         width: 48px;
         height: 48px;
         font-size: 1rem;
-        margin: 0
+        margin: 0;
+        flex-shrink: 0
       }
 
-      .elections-grid {
-        grid-template-columns: 1fr
+      .how-step h4 {
+        font-size: 0.9375rem;
+        margin-bottom: 0.125rem
       }
 
-      .login-grid {
-        grid-template-columns: 1fr
+      .how-step p {
+        font-size: 0.8125rem
       }
 
-      .login-visual {
-        display: none
+      .trust-grid {
+        gap: 1.25rem
       }
 
-      .ticket-notch {
-        display: none
+      .trust-visual {
+        height: 230px;
+        transform: scale(0.6)
       }
 
-      .login-form-wrap::before {
-        display: none
+      .trust-item {
+        padding: 0.75rem
       }
 
-      .dash-stats {
-        grid-template-columns: 1fr
+      .cta-section {
+        padding: 2rem 0
       }
 
-      .ed-stats {
-        grid-template-columns: 1fr
+      .cta-box {
+        padding: 2.25rem 1.25rem;
+        border-radius: 20px
       }
 
-      .results-summary {
-        grid-template-columns: 1fr
+      .cta-box p {
+        font-size: 1rem
       }
 
-      .candidates-list {
-        grid-template-columns: 1fr
+      .cta-box .btn {
+        width: 100%
       }
 
-      .admin-sidebar {
-        transform: translateX(-100%)
-      }
-
-      .admin-sidebar.open {
-        transform: translateX(0)
-      }
-
-      .admin-main {
-        margin-left: 0
-      }
-
-      .admin-stat-grid {
-        grid-template-columns: 1fr
+      .site-footer {
+        padding: 2.5rem 0 1.5rem
       }
 
       .footer-grid {
-        grid-template-columns: 1fr
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 1.75rem;
+        margin-bottom: 2rem
+      }
+
+      .footer-grid>div:first-child {
+        grid-column: 1 / -1
       }
 
       .footer-bottom {
@@ -3498,52 +4167,866 @@
         text-align: center
       }
 
-      .voting-bottom .vb-inner {
-        flex-direction: column;
+      .footer-col a {
+        padding: 0.4375rem 0
+      }
+
+      /* Election lists */
+      .elections-grid {
+        grid-template-columns: 1fr;
+        gap: 0.875rem
+      }
+
+      .election-card {
+        padding: 1.125rem;
+        gap: 0.875rem
+      }
+
+      .ec-meta {
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem
+      }
+
+      .ec-footer {
+        padding-top: 0.875rem;
         gap: 0.75rem
       }
 
-      .review-actions {
-        flex-direction: column
+      .ec-footer .btn {
+        flex-shrink: 0
+      }
+
+      .seg-control {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        margin-left: -1rem;
+        margin-right: -1rem;
+        padding: 0.125rem 1rem 0.375rem;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch
+      }
+
+      .seg-control::-webkit-scrollbar {
+        display: none
+      }
+
+      .seg-control .btn {
+        flex-shrink: 0
+      }
+
+      /* Login */
+      .mlogin-page {
+        padding: 4rem 1.25rem 2rem;
+        min-height: 100vh;
+        min-height: 100dvh;
+        align-items: center
+      }
+
+      .mlogin-back {
+        top: calc(0.75rem + var(--safe-top));
+        left: 0.75rem;
+        min-height: 44px;
+        padding: 0 0.625rem
+      }
+
+      .mlogin-box {
+        max-width: 100%
+      }
+
+      .mlogin-card {
+        padding: 1.75rem 1.25rem;
+        border-radius: 18px
+      }
+
+      .mlogin-title {
+        font-size: 1.375rem
+      }
+
+      .mlogin-sub {
+        margin-bottom: 1.75rem
+      }
+
+      .mlogin-field input {
+        font-size: 1rem
+      }
+
+      .mlogin-row {
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-bottom: 1.5rem
+      }
+
+      .mlogin-btn {
+        min-height: 50px;
+        border-radius: 12px;
+        font-size: 1rem
+      }
+
+      .mlogin-foot {
+        margin-top: 1.25rem
+      }
+
+      /* Student dashboard */
+      .dash-header {
+        padding-top: 1.25rem
+      }
+
+      .dash-header h1 {
+        font-size: 1.375rem
+      }
+
+      .dash-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+        padding: 1.25rem 0
+      }
+
+      .dash-stat {
+        flex-direction: column-reverse;
+        align-items: flex-start;
+        gap: 0.5rem;
+        padding: 1rem
+      }
+
+      .dash-stat .ds-info h3 {
+        font-size: 1.375rem
+      }
+
+      .dash-section {
+        padding: 1.25rem 0
+      }
+
+      .dash-section h2 {
+        font-size: 1rem;
+        margin-bottom: 0.75rem
+      }
+
+      .dash-elections {
+        grid-template-columns: 1fr;
+        gap: 0.875rem
+      }
+
+      .vote-history-card {
+        padding: 1rem
+      }
+
+      .vh-item {
+        flex-wrap: wrap;
+        row-gap: 0.25rem;
+        padding: 0.625rem 0.75rem
+      }
+
+      .vh-item .vh-pos {
+        flex-basis: 100%;
+        min-width: 0
+      }
+
+      /* Election detail */
+      .ed-header {
+        padding: 1.25rem 0;
+        margin-bottom: 0.75rem
+      }
+
+      .ed-header h1 {
+        font-size: 1.375rem
+      }
+
+      .ed-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.625rem;
+        margin: 1rem 0
+      }
+
+      .ed-stat {
+        padding: 0.875rem
+      }
+
+      .ed-stat .ed-num {
+        font-size: 1.25rem
+      }
+
+      .positions-grid {
+        grid-template-columns: 1fr;
+        gap: 0.625rem
+      }
+
+      .pos-card {
+        padding: 0.875rem 1rem;
+        border-radius: 12px;
+        gap: 0.875rem
+      }
+
+      .pos-card .pc-chevron {
+        display: block;
+        width: 18px;
+        height: 18px;
+        color: var(--text-muted);
+        flex-shrink: 0;
+        margin-left: auto
+      }
+
+      /* Voting */
+      .voting-header {
+        padding: 0.875rem 0 1.125rem;
+        margin-bottom: 1.125rem
+      }
+
+      .voting-header h1 {
+        font-size: 1.125rem
+      }
+
+      .voting-steps {
+        max-width: none;
+        margin: 0.875rem 0 0
+      }
+
+      .v-step {
+        font-size: 0.75rem;
+        padding: 0.3125rem 0.625rem;
+        gap: 0.3125rem;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-full)
+      }
+
+      .v-step.active {
+        background: var(--secondary);
+        border-color: var(--secondary);
+        color: #fff
+      }
+
+      .v-step.done {
+        border-color: var(--success)
+      }
+
+      .v-step-line {
+        margin: 0 0.375rem;
+        min-width: 10px
+      }
+
+      .hidden-mobile {
+        display: none
+      }
+
+      .v-position-header {
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        margin-bottom: 0.25rem
+      }
+
+      .v-position-header h2 {
+        font-size: 1.125rem
+      }
+
+      .v-position-header .v-instruction {
+        font-size: 0.8125rem
+      }
+
+      .v-progress {
+        margin-bottom: 1rem
+      }
+
+      .candidates-list {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+        margin-bottom: 1rem
+      }
+
+      .candidate-vote-card {
+        padding: 1rem 3rem 1rem 1rem;
+        border-radius: 14px
+      }
+
+      .candidate-vote-card .cvc-radio {
+        top: 50%;
+        right: 0.875rem;
+        transform: translateY(-50%);
+        width: 26px;
+        height: 26px
+      }
+
+      .candidate-vote-card.selected .cvc-radio::after {
+        width: 10px;
+        height: 10px
+      }
+
+      .cvc-photo {
+        width: 52px;
+        height: 52px
+      }
+
+      .cvc-content {
+        gap: 0.875rem
+      }
+
+      .cvc-info .cvc-desc {
+        font-size: 0.8125rem
+      }
+
+      .voting-bottom {
+        padding: 0.75rem 1rem calc(0.75rem + var(--safe-bottom))
+      }
+
+      .voting-bottom .vb-inner {
+        flex-direction: row;
+        gap: 0.625rem
+      }
+
+      .voting-bottom .btn {
+        min-height: 44px
+      }
+
+      #votingPrevBtn {
+        padding: 0 0.875rem
+      }
+
+      #votingPrevBtn .btn-label {
+        display: none
+      }
+
+      #votingProgress {
+        flex: 1;
+        text-align: center;
+        font-size: 0.75rem;
+        margin: 0;
+        white-space: nowrap
+      }
+
+      .vb-review .btn-primary {
+        flex: 1
+      }
+
+      .vb-review .btn-lg {
+        padding: 0.75rem 1rem;
+        min-height: 46px
+      }
+
+      .vb-review .btn-label {
+        display: none
+      }
+
+      /* Review + success */
+      .review-card {
+        padding: 1.5rem 1.25rem;
+        border-radius: 16px
+      }
+
+      .review-card h2 {
+        font-size: 1.25rem
+      }
+
+      .review-card .review-sub {
+        margin-bottom: 1.5rem
       }
 
       .review-item {
         flex-direction: column;
-        align-items: flex-start;
-        gap: 0.5rem
+        align-items: stretch;
+        gap: 0.375rem;
+        padding: 0.875rem;
+        border-radius: 12px
       }
 
       .review-item .ri-pos {
-        min-width: auto
+        min-width: 0;
+        font-size: 0.6875rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em
       }
 
-      .modal-form .form-row {
-        grid-template-columns: 1fr
-      }
-    }
-
-    @media(max-width:480px) {
-      .stats-grid {
-        grid-template-columns: 1fr 1fr;
-        gap: 0.75rem
+      .review-item .ri-photo {
+        width: 40px;
+        height: 40px
       }
 
-      .stat-num {
+      .review-warning {
+        font-size: 0.8125rem;
+        margin: 1.25rem 0
+      }
+
+      .success-page,
+      .error-page {
+        min-height: calc(100vh - var(--navbar-h));
+        min-height: calc(100dvh - var(--navbar-h));
+        padding: 1.25rem
+      }
+
+      .success-card {
+        padding: 1.75rem 1.25rem;
+        border-radius: 18px
+      }
+
+      .success-card h1 {
+        font-size: 1.25rem
+      }
+
+      .success-check {
+        width: 72px;
+        height: 72px
+      }
+
+      .success-details .sd-row {
+        flex-wrap: wrap;
+        gap: 0.125rem 0.75rem;
+        font-size: 0.8125rem
+      }
+
+      .stack-sm {
+        flex-direction: column;
+        align-items: stretch
+      }
+
+      .stack-sm .btn {
+        width: 100%
+      }
+
+      /* Results + profile */
+      .results-header {
+        padding-top: 1.25rem
+      }
+
+      .results-header h1 {
         font-size: 1.375rem
       }
 
-      .hero {
-        padding: 3rem 0 2.5rem
+      .results-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.625rem;
+        padding: 1.25rem 0
       }
 
-      .section {
-        padding: 3rem 0
+      .result-position {
+        margin-bottom: 2rem
       }
 
-      .pos-card {
-        flex-direction: column;
-        text-align: center
+      .result-position h3 {
+        font-size: 1rem;
+        margin-bottom: 1rem
       }
+
+      .result-candidate {
+        padding: 0.875rem;
+        gap: 0.625rem;
+        flex-wrap: wrap
+      }
+
+      .result-candidate .rc-rank {
+        width: 30px;
+        height: 30px;
+        font-size: 0.8125rem
+      }
+
+      .result-candidate .rc-photo {
+        width: 40px;
+        height: 40px
+      }
+
+      .result-candidate .rc-info {
+        flex: 1 1 140px
+      }
+
+      .result-candidate .rc-votes {
+        min-width: 0;
+        font-size: 1rem
+      }
+
+      .chart-wrap {
+        height: 220px
+      }
+
+      .chart-card {
+        padding: 1rem
+      }
+
+      .results-chart-section {
+        padding: 1.5rem 0 2rem
+      }
+
+      .profile-card {
+        padding: 1.5rem 1.25rem
+      }
+
+      .error-page .error-code {
+        font-size: 4.5rem
+      }
+
+      /* Modals: forms become bottom sheets, confirmations stay centred */
+      .modal-overlay {
+        padding: 0;
+        align-items: flex-end
+      }
+
+      .modal-overlay.center {
+        align-items: center;
+        padding: 1rem
+      }
+
+      .modal {
+        max-width: 100%;
+        border-radius: 20px 20px 0 0;
+        padding: 1.25rem 1.25rem calc(1.25rem + var(--safe-bottom));
+        max-height: 92vh;
+        max-height: 92dvh;
+        animation: sheet-in 0.3s cubic-bezier(0.2, 0, 0, 1);
+        overscroll-behavior: contain
+      }
+
+      .modal::before {
+        content: '';
+        display: block;
+        width: 36px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--border-strong);
+        margin: -0.5rem auto 1rem
+      }
+
+      .modal.center {
+        border-radius: 16px;
+        padding: 1.5rem;
+        animation: modal-in 0.25s ease
+      }
+
+      .modal.center::before {
+        display: none
+      }
+
+      .modal h3 {
+        font-size: 1.125rem
+      }
+
+      .modal-actions {
+        gap: 0.625rem
+      }
+
+      .modal-actions .btn {
+        flex: 1 1 auto
+      }
+
+      .photo-preview-box {
+        width: 72px;
+        height: 72px
+      }
+
+      .pos-box {
+        max-height: 264px
+      }
+
+      @keyframes sheet-in {
+        from {
+          transform: translateY(100%)
+        }
+
+        to {
+          transform: translateY(0)
+        }
+      }
+
+      /* Admin on phone */
+      .admin-topbar {
+        padding: 0 0.875rem
+      }
+
+      .admin-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.625rem;
+        margin-bottom: 1rem
+      }
+
+      .admin-stat-card {
+        padding: 1rem
+      }
+
+      .admin-stat-card .asc-value {
+        font-size: 1.375rem
+      }
+
+      .admin-stat-card .asc-icon {
+        width: 36px;
+        height: 36px
+      }
+
+      .admin-chart-grid {
+        gap: 0.875rem;
+        margin-bottom: 1rem
+      }
+
+      .admin-chart-card {
+        padding: 1rem
+      }
+
+      .admin-chart-card h3 {
+        font-size: 0.875rem
+      }
+
+      .admin-sidebar-nav a {
+        padding: 0.75rem;
+        font-size: 0.875rem;
+        min-height: 48px
+      }
+
+      .sidebar-section-label {
+        padding-top: 1rem
+      }
+    }
+
+    /* ===== Mobile app layer: small phone ===== */
+    @media (max-width:480px) {
+      .hero h1 {
+        font-size: 1.875rem
+      }
+
+      .dash-header .btn-label {
+        display: none
+      }
+
+      .dash-header .btn-sm {
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0.5rem
+      }
+
+      .tabbar a {
+        font-size: 0.625rem
+      }
+
+      .modal {
+        padding: 1.25rem 1rem calc(1.25rem + var(--safe-bottom))
+      }
+
+      .modal.center .modal-actions {
+        flex-direction: column
+      }
+
+      .modal.center .modal-actions .btn {
+        width: 100%
+      }
+
+      .mlogin-card {
+        padding: 1.5rem 1.125rem
+      }
+
+      .cta-box {
+        padding: 2rem 1rem
+      }
+
+      .footer-grid {
+        gap: 1.25rem
+      }
+
+      .excel-actions {
+        grid-template-columns: 1fr
+      }
+
+      .admin-bell {
+        display: none
+      }
+    }
+
+    /* ===== Login pages: custom background image (card/form styles unchanged) ===== */
+    
+    .mlogin-page::before,
+    .mlogin-page-admin::before,
+    .mlogin-mtn {
+      display: none
+    }
+  
+    /* ===== Login card: transparent (no dark box, blur or shadow); text darkened to stay readable on the white background ===== */
+    .mlogin-card {
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      border: none;
+      box-shadow: none
+    }
+
+    .mlogin-back { color: var(--text-secondary) }
+    .mlogin-title { color: #0F172A }
+    .mlogin-sub { color: #475569 }
+    .mlogin-field { border-bottom-color: rgba(71, 85, 105, 0.45) }
+    .mlogin-field:focus-within { border-bottom-color: #0F7A55 }
+    .mlogin-field input { color: #0F172A }
+    .mlogin-field input::placeholder { color: #64748B }
+    .mlogin-field input:-webkit-autofill,
+    .mlogin-field input:-webkit-autofill:hover,
+    .mlogin-field input:-webkit-autofill:focus {
+      -webkit-text-fill-color: #0F172A;
+      caret-color: #0F172A
+    }
+    .mlogin-field label { color: #64748B }
+    .mlogin-field:focus-within label,
+    .mlogin-field input:not(:placeholder-shown)+label { color: #334155 }
+    .pw-toggle { color: #64748B }
+    .pw-toggle:active { background: rgba(148, 163, 184, 0.2); color: #0F172A }
+    .mlogin-row,
+    .mlogin-row .form-check { color: #334155 }
+    .mlogin-row a { color: #0F7A55 }
+    .mlogin-btn { background: #0F7A55; color: #fff }
+    .mlogin-switch { color: #475569 }
+    .mlogin-switch a { color: #0F7A55 }
+    .mlogin-note { color: #64748B }
+  
+    .mlogin-page,
+    .mlogin-page-admin {
+      background: #fff
+    }
+  
+  
+    /* No fade-in flash when switching between Student Login and Admin Login; also no tap highlight on links/buttons */
+    #page-login.active,
+    #page-admin-login.active {
+      animation: none
+    }
+
+    a,
+    button {
+      -webkit-tap-highlight-color: transparent
+    }
+  
+    /* Login pages: all text black */
+    .mlogin-back,
+    .mlogin-title,
+    .mlogin-sub,
+    .mlogin-field input,
+    .mlogin-field label,
+    .mlogin-field input:not(:placeholder-shown)+label,
+    .mlogin-field:focus-within label,
+    .mlogin-row,
+    .mlogin-row .form-check,
+    .mlogin-row a,
+    .mlogin-switch,
+    .mlogin-switch a,
+    .mlogin-note,
+    .pw-toggle {
+      color: #000
+    }
+
+    .mlogin-field input::placeholder {
+      color: #000;
+      opacity: 0.55
+    }
+
+    .mlogin-field input:-webkit-autofill,
+    .mlogin-field input:-webkit-autofill:hover,
+    .mlogin-field input:-webkit-autofill:focus {
+      -webkit-text-fill-color: #000;
+      caret-color: #000
+    }
+
+    .mlogin-field {
+      border-bottom-color: rgba(0, 0, 0, 0.35)
+    }
+
+    .mlogin-field:focus-within {
+      border-bottom-color: #000
+    }
+  
+    /* Email / Password / Student ID: previous colours restored, no box when clicked */
+    .mlogin-field label { color: #64748B }
+    .mlogin-field:focus-within label,
+    .mlogin-field input:not(:placeholder-shown)+label { color: #334155 }
+    .mlogin-field input { color: #0F172A }
+    .mlogin-field input::placeholder { color: #64748B; opacity: 1 }
+    .mlogin-field input:-webkit-autofill,
+    .mlogin-field input:-webkit-autofill:hover,
+    .mlogin-field input:-webkit-autofill:focus {
+      -webkit-text-fill-color: #0F172A;
+      caret-color: #0F172A
+    }
+    .mlogin-field { border-bottom-color: rgba(71, 85, 105, 0.45) }
+    .mlogin-field:focus-within { border-bottom-color: #0F7A55 }
+
+    .mlogin-field input:focus,
+    .mlogin-field input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border: none;
+      border-radius: 0
+    }
+  
+    /* ===== Login design: logo on top, rounded boxed fields with leading icons ===== */
+    .mlogin-logo {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      margin: 0 auto 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: none
+    }
+
+    .mlogin-logo img {
+      width: 96px;
+      height: 96px;
+      display: block
+    }
+
+    .mlogin-field {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-height: 58px;
+      margin-bottom: 1.125rem;
+      padding: 0 1rem 0 3.5rem;
+      background: #fff;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 999px;
+      transition: border-color var(--transition), box-shadow var(--transition)
+    }
+
+    .mlogin-field:focus-within {
+      border-color: #0F7A55;
+      box-shadow: 0 0 0 3px rgba(15, 122, 85, 0.14)
+    }
+
+    .mlogin-ficon {
+      position: absolute;
+      left: 1.5rem;
+      top: 50%;
+      width: 22px;
+      height: 22px;
+      transform: translateY(-50%);
+      fill: #0F7A55;
+      color: #0F7A55;
+      pointer-events: none
+    }
+
+    .mlogin-field input {
+      min-height: 56px;
+      padding: 0;
+      font-size: 1rem
+    }
+
+    .mlogin-field.has-pw {
+      padding-right: 3rem
+    }
+
+    .mlogin-field.has-pw input {
+      padding-right: 0
+    }
+
+    .mlogin-field label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      opacity: 0
+    }
+
+    .mlogin-field .pw-toggle {
+      right: 0.375rem;
+      top: 50%;
+      bottom: auto;
+      transform: translateY(-50%);
+      border-radius: 50%
+    }
+
+    .mlogin-btn {
+      border-radius: 999px;
+      padding: 1rem
     }
   </style>
 </head>
@@ -3561,29 +5044,20 @@
         <a href="#" data-nav="about" onclick="navigateTo('about');return false">About</a>
       </div>
       <div class="navbar-right" id="navbarRight">
-        <button class="btn btn-ghost btn-icon" onclick="toggleDarkMode()" aria-label="Toggle dark mode"
-          id="darkModeBtn"><i data-lucide="sun" style="width:18px;height:18px"></i></button>
         <a href="#" class="btn btn-outline btn-sm" id="navLoginBtn" onclick="navigateTo('login');return false">Login</a>
       </div>
-      <button class="hamburger btn-ghost btn-icon" onclick="toggleMobileMenu()" aria-label="Menu"><i data-lucide="menu"
-          style="width:22px;height:22px"></i></button>
     </div>
   </nav>
-  <div class="mobile-overlay" id="mobileOverlay" onclick="toggleMobileMenu()"></div>
-  <div class="mobile-menu" id="mobileMenu">
-    <a href="#" data-nav="landing" class="active" onclick="navigateTo('landing');toggleMobileMenu();return false"><i
-        data-lucide="home" style="width:18px;height:18px"></i> Home</a>
-    <a href="#" data-nav="elections" onclick="navigateTo('elections');toggleMobileMenu();return false"><i
-        data-lucide="vote" style="width:18px;height:18px"></i> Elections</a>
-    <a href="#" data-nav="results-public" onclick="navigateTo('results-public');toggleMobileMenu();return false"><i
-        data-lucide="bar-chart-3" style="width:18px;height:18px"></i> Results</a>
-    <a href="#" data-nav="about" onclick="navigateTo('about');toggleMobileMenu();return false"><i data-lucide="info"
-        style="width:18px;height:18px"></i> About</a>
-    <a href="#" onclick="navigateTo('login');toggleMobileMenu();return false"><i data-lucide="log-in"
-        style="width:18px;height:18px"></i> Student Login</a>
-    <a href="#" onclick="navigateTo('admin-login');toggleMobileMenu();return false"><i data-lucide="shield"
-        style="width:18px;height:18px"></i> Admin Access</a>
-  </div>
+  <nav class="tabbar" id="tabbar" aria-label="Primary">
+    <a href="#" data-tab="landing" class="active" onclick="navigateTo('landing');return false"><i data-lucide="home"
+        style="width:22px;height:22px"></i><span>Home</span></a>
+    <a href="#" data-tab="elections" onclick="navigateTo('elections');return false"><i data-lucide="vote"
+        style="width:22px;height:22px"></i><span>Elections</span></a>
+    <a href="#" data-tab="results-public" onclick="navigateTo('results-public');return false"><i
+        data-lucide="bar-chart-3" style="width:22px;height:22px"></i><span>Results</span></a>
+    <a href="#" data-tab="account" id="tabAccount" onclick="navigateTo(state.isLoggedIn?'dashboard':'login');return false"><i
+        data-lucide="log-in" style="width:22px;height:22px"></i><span>Sign In</span></a>
+  </nav>
 
   <!-- ========== LANDING ========== -->
   <div class="page active" id="page-landing">
@@ -3609,7 +5083,7 @@
               </div>
             </div>
             <div class="float-card fc-2">
-              <div class="fc-icon" style="background:rgba(14,165,233,0.1);color:var(--accent)"><i
+              <div class="fc-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i
                   data-lucide="check-circle" style="width:20px;height:20px"></i></div>
               <div>
                 <div class="fc-text">Vote Cast</div>
@@ -3633,7 +5107,7 @@
               </div>
             </div>
             <div class="float-card float-card-center">
-              <div class="fc-icon" style="background:rgba(30,64,175,0.12);color:var(--secondary)"><i data-lucide="gauge"
+              <div class="fc-icon" style="background:rgba(15, 122, 85,0.12);color:var(--secondary)"><i data-lucide="gauge"
                   style="width:20px;height:20px"></i></div>
               <div>
                 <div class="fc-text" id="heroTurnoutPct">0% Turnout</div>
@@ -3682,7 +5156,7 @@
             <p>Students are verified through institutional credentials before accessing any election.</p>
           </div>
           <div class="glass feature-card">
-            <div class="f-icon" style="background:rgba(14,165,233,0.1);color:var(--accent)"><i data-lucide="user-check"
+            <div class="f-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i data-lucide="user-check"
                 style="width:24px;height:24px"></i></div>
             <h3>One Student, One Vote</h3>
             <p>Duplicate voting is prevented through secure server-side validation and session management.</p>
@@ -3831,7 +5305,7 @@
         <h1>All Elections</h1>
         <p style="color:var(--text-muted);margin-top:0.5rem">Browse current, upcoming, and past elections.</p>
       </div>
-      <div style="display:flex;gap:0.5rem;margin-bottom:2rem;flex-wrap:wrap"><button class="btn btn-primary btn-sm"
+      <div class="seg-control"><button class="btn btn-primary btn-sm"
           onclick="filterElections('all',this)">All</button><button class="btn btn-outline btn-sm"
           onclick="filterElections('active',this)">Active</button><button class="btn btn-outline btn-sm"
           onclick="filterElections('upcoming',this)">Upcoming</button><button class="btn btn-outline btn-sm"
@@ -3883,13 +5357,17 @@
           style="width:14px;height:14px"></i> Digital Vote</a>
       <div class="mlogin-box">
         <div class="mlogin-card">
+          <div class="mlogin-logo" aria-hidden="true"><img src="data:image/png;base64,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" alt="" width="96" height="96"></div>
           <h2 class="mlogin-title">Student Login</h2>
           <p class="mlogin-sub">Sign in to access your college elections</p>
           <form class="mlogin-form" onsubmit="handleStudentLogin(event)">
-            <div class="mlogin-field"><input type="text" id="studentId" placeholder="Enter your Student ID" required>
-            </div>
-            <div class="mlogin-field"><input type="password" id="studentPass" placeholder="Enter your password"
-                required></div>
+            <div class="mlogin-field"><svg class="mlogin-ficon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3.5 21c0-4.4 3.8-7.5 8.5-7.5s8.5 3.1 8.5 7.5c0 .8-.7 1.5-1.5 1.5h-14c-.8 0-1.5-.7-1.5-1.5z"/></svg><input type="text" id="studentId" placeholder="Student ID" autocomplete="off"
+                autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" required><label
+                for="studentId">Student ID</label></div>
+            <div class="mlogin-field has-pw"><svg class="mlogin-ficon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="10" width="16" height="12" rx="3"/><circle cx="12" cy="15.5" r="1.7" fill="#fff"/><rect x="11.2" y="16" width="1.6" height="3.2" rx=".8" fill="#fff"/></svg><input type="password" id="studentPass" placeholder="Password"
+                autocomplete="current-password" required><label for="studentPass">Password</label><button type="button"
+                class="pw-toggle" onclick="togglePassword('studentPass',this)" aria-label="Show password"
+                aria-pressed="false"><i data-lucide="eye" style="width:18px;height:18px"></i></button></div>
             <div class="mlogin-row"><label class="form-check"><input type="checkbox" checked> Remember me</label><a
                 href="#" onclick="showToast('Password reset link sent.','info');return false">Forgot password?</a>
             </div>
@@ -3910,13 +5388,13 @@
       <div class="dash-header">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
           <div>
-            <h1>Good morning, Arjun!</h1>
+            <h1 id="dashGreeting">Good morning, Arjun!</h1>
             <p>Here are your current election activities.</p>
           </div>
-          <div style="display:flex;gap:0.5rem"><button class="btn btn-ghost btn-sm" onclick="navigateTo('profile')"><i
-                data-lucide="user" style="width:16px;height:16px"></i> Profile</button><button
-              class="btn btn-outline btn-sm" onclick="handleStudentLogout()"><i data-lucide="log-out"
-                style="width:16px;height:16px"></i> Logout</button></div>
+          <div style="display:flex;gap:0.5rem"><button class="btn btn-ghost btn-sm" onclick="navigateTo('profile')" aria-label="Profile"><i
+                data-lucide="user" style="width:16px;height:16px"></i> <span class="btn-label">Profile</span></button><button
+              class="btn btn-outline btn-sm" onclick="handleStudentLogout()" aria-label="Log out"><i data-lucide="log-out"
+                style="width:16px;height:16px"></i> <span class="btn-label">Logout</span></button></div>
         </div>
       </div>
       <div class="dash-stats">
@@ -3933,7 +5411,7 @@
             <h3>1</h3>
             <p>Upcoming</p>
           </div>
-          <div class="ds-icon" style="background:rgba(14,165,233,0.1);color:var(--accent)"><i data-lucide="clock"
+          <div class="ds-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i data-lucide="clock"
               style="width:20px;height:20px"></i></div>
         </div>
         <div class="glass dash-stat">
@@ -3987,8 +5465,8 @@
     </div>
     <div class="voting-bottom" id="votingBottom">
       <div class="vb-inner">
-        <button class="btn btn-outline" id="votingPrevBtn" onclick="prevVotingStep()"><i data-lucide="arrow-left"
-            style="width:16px;height:16px"></i> Previous</button>
+        <button class="btn btn-outline" id="votingPrevBtn" onclick="prevVotingStep()" aria-label="Previous step"><i data-lucide="arrow-left"
+            style="width:16px;height:16px"></i> <span class="btn-label">Previous</span></button>
         <div class="v-progress" id="votingProgress"></div>
         <button class="btn btn-primary" id="votingNextBtn" onclick="nextVotingStep()">Continue <i
             data-lucide="arrow-right" style="width:16px;height:16px"></i></button>
@@ -3998,15 +5476,15 @@
 
   <!-- ========== VOTE REVIEW ========== -->
   <div class="page" id="page-vote-review">
-    <div class="container" style="padding:2rem 1.25rem 120px">
+    <div class="container" style="padding:2rem 1rem calc(var(--voting-bar-h) + 1.5rem + var(--safe-bottom))">
       <button class="btn btn-ghost btn-sm" onclick="navigateTo('voting')" style="margin-bottom:1rem"><i
           data-lucide="arrow-left" style="width:16px;height:16px"></i> Back to Voting</button>
       <div class="glass-solid review-card" id="reviewContent"></div>
     </div>
     <div class="voting-bottom">
-      <div class="vb-inner" style="justify-content:center;gap:0.75rem">
+      <div class="vb-inner vb-review">
         <button class="btn btn-outline" onclick="navigateTo('voting')"><i data-lucide="arrow-left"
-            style="width:16px;height:16px"></i> Go Back</button>
+            style="width:16px;height:16px"></i> <span class="btn-label">Go Back</span></button>
         <button class="btn btn-primary btn-lg" onclick="openModal('modalVoteConfirm')"><i data-lucide="shield-check"
             style="width:16px;height:16px"></i> Confirm & Submit Vote</button>
       </div>
@@ -4021,7 +5499,7 @@
         <h1>Vote Successfully Submitted</h1>
         <p class="success-text">Your vote has been securely recorded. Thank you for participating.</p>
         <div class="success-details" id="successDetails"></div>
-        <div style="display:flex;gap:0.75rem;margin-top:2rem;justify-content:center;flex-wrap:wrap"><button
+        <div class="stack-sm" style="margin-top:2rem;display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap"><button
             class="btn btn-primary" onclick="navigateTo('dashboard')">Back to Dashboard</button><button
             class="btn btn-outline" onclick="navigateTo('profile')">View My Votes</button></div>
       </div>
@@ -4057,7 +5535,7 @@
     <div class="container" style="padding:2rem 1.25rem 3rem;max-width:720px">
       <button class="btn btn-ghost btn-sm" onclick="navigateTo('dashboard')" style="margin-bottom:1.5rem"><i
           data-lucide="arrow-left" style="width:16px;height:16px"></i> Dashboard</button>
-      <div class="glass-solid" style="padding:2rem;text-align:center;margin-bottom:1.5rem">
+      <div class="glass-solid profile-card">
         <div class="profile-photo-wrap">
           <img src="https://picsum.photos/seed/arjun/120/120" alt="Profile" id="profilePhotoImg"
             style="width:84px;height:84px;border-radius:50%;object-fit:cover;border:3px solid var(--border)">
@@ -4103,13 +5581,16 @@
           style="width:14px;height:14px"></i> Student Login</a>
       <div class="mlogin-box">
         <div class="mlogin-card">
+          <div class="mlogin-logo" aria-hidden="true"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwCAYAAAA+VemSAAAkwElEQVR42u2deXyU5bm/v/fzvrMmmYQQtkBYAoJAZbEQgaqIK1WwqEyqllqXVtHaxZ6jHtT+YupW9fz01KJVTxe3Vp2JS1UsVQG3IiIqUMEdkB2ELJNltvd57vPHzMSgLElIQhLu6/OJf6Aj8Mx7vffybIROAjOr0nCYwqWlBgBnfr2HLxuVDbWDn1q9dODuaOT0LVW7RuyorRkbM8khmyp3cmW0jmrjUVQ11EIbA0E4EJZS6OHPQY7Hh3xfNhfl9yavcq3vk5O7qn+Pgo97+gIvnjNmysZ8f86Gqmhd049SMBRSoWCQiahTPGx0qP8AwVDIaiqt33ajPhkf+Nh7r417a8PaSZ/v2jqpOlo/8sv6SH6dE3drNqiPxeA4SbgsG4oUFBEUkTyZQrMxzOkfg6R2YNsuZHm9sEgh2/YkemUFKvN8WR8OLShcNnnwqGVzjp66Msvl2djgJPaQOVxaqg87gZmZSsPhxr+8T7nQoBPFdy55+pQ1Ozac8cnOrcfujEZ6VCdjiCcT0MkkLCgQMysiVkoRgchkAjXzVyFbEJr74Kdf+goEBrMxhg0zMRFpGFguFzwuN/JcXvT2BaqG9y58c3SfwQuunnb2y37LvS5qko1BKBQMGiLibi0wMxOFSxVKwxoAcr1ZqFj5+vRn1yy/bOWWz0/YULc7LxJrgJNIQjHYUpZRAIGQGRkJs0KHPKoEAAw2AGujlSGQ7XYh4PVjcHbP6nH9h746a3TJA7PHHb+wJlaf+lQoaHEw1KEid5gQ6VRZp0Xu84elC2c/98HS2esqd5ywPRZBMp6ADTKWshhgBYAkqgqdqM5kgIw2mhywcnnc6OsNoDi/z6tnfmtKxeVTplcQ0Y6vP+tdXuAyZlWeeiMxM+fOf/OFK55fu/yyj6q2DtpdXwskHNiWpQlQLBFW6BpCMwPG0dqC20bPrBwc2aPwi5mjSh648tgZ9xFRDQAqY6bydm52tZswzExUWqoQDus8bxbue+vFMx5bseSm1bs2jt8VqYbN0LayAbCIK3RZkQEyjnHgEKyCQB7GFAx8f86Eab++YvLpC6pj9UAwaHGo/dJqaid5FREZBWBTpPK4eQseuu6NdWum72iogdJGu5RNJpUmC0K3QIFM0jhsLGX18efiuOLRC28748JbiwL5b5gmTnRqgYkIs5+cbYVLw5qZs+5YXDGv4t9L/+Ojqm1eE0vAZVmGARFX6M5R2SS1VsrrxpE9+sVmHzXl/19z4uzbiKg+GApaFd+v0Mzc+QRmZqJUW55rGhom//TZ++96Zd2qSdW1NfBaLg2pcYXDKrWGiemklZeTi5OLxy67d9bcX+X6/W8BIGZGW6XUbSJUplGV4/HxA0v/cfHv3nz+zg92b8pXCa0tZSlOd+UF4fASmVgbbYzbsr7Vs6jyF8fOvPqyKd/9c2082mYNroMWK5PbMzPd9NLj9zyy+vUrN+/eAa9yaQZb8jUKIjLpmElaA3r2wQVjjp//61PP+zkRcVvUxfbBRt60vAU//Ntdt7+0ftXFtZGI8dluMiKvIKSCHNjyKRdv+XI7z39n4ZWf7NrmZ+ZriWhXOntttcStbiiFQiGrPCXvmPP+eueSFz5dcXG0rt54UvJKyiwITTBg8thuitbVmxc+XXHxeX+9cwkzjyknMqFQqNXBrlWihThklVKpZuZx5/71jqef++idIS4NRxHZsnpKEPYvnGF2khbsM4+cuP6JH1xzNhGtzDjV7gI3qXnHnvWXm5/95+erBrsNaSJYIq8gNE86ZuiEYuu0oWM3PHPRDbOIaFVramLVSnlHnPvY7c8s/GzlYLchDZFXEFpQEwMgWG5DeuFnKwef+9jtzzDziLRbqqUvg+bKS+nOmT3zT+X/XLLpwxPthHZAZMtXIgittZkdx23Z04pGLn7+krLTiMjJuNZmEZgBolJSzGyf99gd97y58aMT7aTRIq8gHGw+TbadNPrNjR+deN5jd9zDzDaVUrMXPTWv+1VWppbe94aJThx0898/XXFVPBrVikimiQShbWpipbXW22KRkt2RatfbNzz/ii77f+q1117jZnx2/wRDQStcGtZ/efvl6Te+/LfndtXVWC5lkSyLFIQ2lZiTRnNBdq6+8ZTzz7zomFMWZtzb3+f2mwKnJ5k1Mw8u+d0v//xlQ8TlVpYReQWhjUthgFzK4i8bIq773nrhz8w8hYg2HGihh73v2pqJbiQws/+ch275/drKbf1cUJqbm3YLgtBSiZULSq+t3NbvnIdu+T0zf59upNj+mlr7bGLdCJAqh7ltUfjqZdvXzVAJR0PkFYT2xlIJRy/bvm7GbYvCV6tymBv3k/HuVeCysjJVTmQqo9HiJ95//crqSI2xlCVpsyB0iMEWVUdqzBPvv35lZTRaXE5kysrKVIsiMDPT3PA9d66v/bLADQXZiC8IHZdKu6GwvvbLgrnhe+5k3vfegm/UwJmieejpx05fvuXTszmRNJDoKwgdC4E4kTTLt3x69qPLXzmtvLx84d4aWvbXo256tVXe6Q+W3b6trhoeZUG6zoLQ4VGYbGXxtrpqPL7yjduZeRkR1Xy9obVHWlxaWqoI4AeX/WPuB1VbxliataTOgnDoUmlLs/6gasuYB5f9Yy4BXFpaqvYagdNma2YOnPrgr3+8K1LNHqXkcHVBOITYStGuSDVXrF76Y8N8HxFFmkbhRptLwymzf7ukYtqanRuLbQOW6CsIhz4K2wa8ZufG4t8uqZjW1NWvIjARwqVhw8zWKfdfP7c2GSNLWUauDBOEQ4+lLK5NxtSij9+fy8wvEJEBpe6HUAAQfPJJCwBe+uS972yK7D7VxB2WA+kEobNEYbZM3OFNkd2nvvTJe99p6qwFAGvDYbIA1pOG/+f7X35xjDJsIOmzIHQalFKmHo4Vjcbr1z790osfhMMEgFV6hYdxmPuv27V1djwWA4m8gtCpIEDFYzGs27V1tsPcH4ApKytTau3o0QQAd7/27BmbozV9LQPZbSQInS6NBlkGZnO0pu/drz17BgCsHT2aVLi01Phcbqzaun5mdbSObUsOlhSEzoht2VwdreNVW9fP9LncCJeWGgWAGxLxos92bT3WSSZJal9B6LylsJNM0me7th7bkIgXAekrPh97b/H47Q2RPMVgyKHsgtBZE2lSDN7eEMl77L3F4wFAEYCl6z6aXJ2MwibLSP4sCJ22DoZNlqlORrF03UeTCYAyzGpd5bZj4skESJpXgtCpIYDiyQTWVW47xjArBaCoOlo/UieTAInAgtDJDSadTKI6Wj8SQJF6YvW/Bu6sj+Rb4q4gdAksEHbWR/KfWP2vgaq6vvaMeifhVgDL/K8gdPo6mBTA9U7CXV1fe4b6onLHCMc4AGTnoCB0kTyaHePgi8odI1RVtHZsQzwGSymJvoLQFVJopaghHkNVtHasimlniOM4AEgEFoSuEYHJcRzEtDNEbazcyS7Lguz9FYSuUgczXJaFjZU7WVVF60hRuoUlCEIXMJihSKEqWkeqLhaV6V9B6GpJNAh1sShUZbQWllKSQAtCl0mhAUspVEZroRxjZEQEoQviGAOZOxKELptGy95fQejSiMCCIAILgiACC4IgAguCCCwIgggsCIIILAiCCCwIIrAgCCKwIAgisCCIwIIgiMCCIHQotgxB+0CAnBOYgeXENRG40wtLICIQAcwMbQy00eDD+OElAEQEixQspUBEAAOGjQgtAneSGoRS4ia1RjSRADPDVgo5Xj8CXj88lp16cA/LwMuIaweRWANqYw1wjAEI8Ls8cFkWmBlGDlMUgQ9JdCGCIkI0mUBCOygM5GPq0KMwbdhROKrfYPTOyUMPXzZ8tvuwFjjqJFAVrcPO2mqs2b4RS9evxbKNH2NbpAq2UvC7PDBgsIjcuucw97qgjFwLsZRCUjuIOUmMLSzGD44+Ad8dOQEjevWXwWkGn365FS9/8j4eXbEY723+HG7bhtu2oeV8NhG4I+Sti0dRGOiJX009Cz8qOQkBj78x4pj0FXEkh/V+FYmROowc/FXmAgB18SgeemcR7n7979hYtRMBr08kFoHbaaAAECnUxOpx+siJuHPmxTiy9wAAgDZmjwdT2D+GUymzpVKzmBsqd2DegocRXv0mctw+IN0IFJoRULzHjb5RhuFA8qYaVbWxKH5x/PfwYOnP0CcnLy0uoEgdtnXuwfQPGIAxBvn+HMwe+x3EnSReW/cBXIdx408Ebo9BIoVIPIp5JwXx2xkXwVIKhk1qakQS5YPKahRRYyf6pOHj4LFtvPTxeymJZYgOiKzEakbNWx2rxy+OPRM3ffeH6TnM1N00Qhs9hEQAEYwxuGbabFw97RzUxhqglIyxCHyQkbcuHsN3j5yA22deBMOcbk5JbGifHgNBG4Obpv8QwbHHIRJrgCUvShG4tXVvQjvon9sTd3/vx7CV1Vi/Ce1XG2d+fjvjQgzq0QcJ7cgLUwRuXVoX10n8aupZOKJXf2g20mXuoHHXxmBQj96Yd3IQCe1AyQVA+0RWYu3jIYom4xjbbwgumDANhhlWC+WVZYJ7jmdLMhdLpRpb3x97HP73rYVYvXU9vC63jKcI3PxULmE0fvDtaQh4s6DZNDtZYTCMSc1xWhKxG9HGtEBkArNBtseHCyaehF888wB8qV0iMpAi8IEeHSCpNQoD+Th95ITGeri58hIIliKsr9yO1z7/AF/W1YBAONz2JGX+zr2yczG1+FsY0rNvY2bSHIkz5cqMUSW469VnsKO2GnZ6A4QgAu/nwVGoT0Qxdui3MLxXYXrK6MAPXObBjDlJ/HZRCH9++2Vsr62CZpN+ARxuD15KYIsU+gXyMefb0zDvpFJke7zNkpjS88MD83rh2wOG4anVS5Fr+6FFYBH4QBgwpg07CkBqbtI6QBMls+c3mozjosfvRmjlG8jx+pHj9clgAqiO1uHWl5/A+1s+x5MX/Bey3c2TmJkBIkwePBJP/XupDKQI3Jw0GLCVwlH9hnyVUzcjdVakcMeSCoRWvo6C7Fw4xsjC/ExWoxR65eThHx+uwM0vP47bZ1wMk14/fsB6BsDovgNhk5ISeG9jK0Ow5/OiWSPg8aN3dl6z6l/mlLzrK3fgT2+/jBxvFhxjpFb72hgltUbA68ejK5bgky+3QCl1wK5yZuwH5BagZ1YAjpE5YRF4/4UXtDHI8fqR789uVgDOPISvf/5v7IhUNZ40IXwzS7EtC7sbIljy2erGX2tGAEaePxvZHm8qoxF/ReADRQu3ZcNju1r0uZ31kfR0k7A/tDGobKj7ql5pBh7LhsuywRB/ReB2TL+F9hkpIll/LgILgggsCIIILAiCCCwIIrAgCCKwIAgisCAIIrAgiMCCIHRyZDeSsF8yp0JmVj1mrk+V421EYKEzp2bpDfU18YbUzRPpX9dGw2XZ8Ls9sl1SBBY6ZdRVCg2JODy2C2cfNQWnj5yAwkBPJHQSKzZ9hufWLMOqresR8Pj2iM6CCCwc6gdCKURiUYzsU4TfnXUZThh61B7/fsaoEvzHCWfhrteewe2LwnDbrsPywCARWOiE8lqoiTVgQtEwhC+YhwF5BXtNk3M8PpSdej4CXj/+64WHkOX2yB7oQ1XqyBAIGXkjsQZMLDoCz1x4Q1penToe92s/hhmO0fjlcd/DaSOORm081nhVqCACC4dC3ngDJg4cjqcuvA59Az2g2cBKXyfzjYcmvT+XiPCTSac1dqYFEVg4JGlzPSYOOALhH81Dv0A+tDEHvFQscyDd2MIhKMgKwDFaNt2LwEJHy1sdq8eEouEI/+g6FGbkbUY6nFHV63Ijz5cl51WJwEJH4lIWqqJ1mFg0HM9ceD0Kc/MbLy1vCdFkAlXR+lTEljRaBBY6JvJWRetRMnAEnrno+saatyWXlmdWYq3Z/gV210dS157I0IrAQkfIW4eSgcNT8ub0aFbN25Smx8H+cdlLqUlgucjt0HyfMgSdh9Tpi5kKs+3XG9vKQnW0HiWZbnNG3hamzdoY2MrCH5a+iBc/fAfZHi+MLKsUgQ9vcQkJnURS68ZLwTy2CxapNjlv2krP85YMHI6n05G3NTWvk5b3oXdewX8890d4XW4pfUXgw7iGIYWEdpDUDgbn98aA3AK4LBvV0Tp8tmsbamL1yPH40xeotc6UzDzvhKIjvoq83LK0OSWvhq0sPPzOIlxRcR/clg0ikjlgEfjwxCKF+mQMRXm9cM20c3Dm6GPQMyuQjsYOVm1dh/v+9SKeXPk6/G43FKjFaXXjIo2iIxD+0XVfzfOq1sn7yIpFuPype+G27cYdS4IIfFhG3oZkHKP7DsLjc67F8F6Fe/x7n3Jj0qAjMWnQkRjfvxg3LHwULmW1SJrGRRpFwxG+YF6L5nn3FXkvf+peeNKRV+TtBM+RDMGhqXkd4yDfn4NHz/9PDO9ViKR2vpGKGjYwbHDV1Fm4+3s/QUI7MNy8C8cz3eYJRUfg6QuvR2Fuz1bWvBl5X8HcivmNabPIKwIfxtGXUB+P48eTTsOoPkVI6tQm+a/fl6tIgUjBMRqXTpqO/5l1abMkzkTeYwaOwNMXtm6ed8+0eTEuq7gXHtslabMILBjD8LndmDmqBMwMS+1bRkoLqY1plDjuJGH2ccN9JvKO7z8UT190fbPXNu9L3kffXYzLwvPhsaTmFYGFVPrMGj182eiTk9fsm/cspRolvmPmxWhIxMDYMxLbVpPlkRfdcBDzvHvK67atxm2EgggstJKMxD87dibuOftyNMTj4HQktpSFmvTyyGcvvgH9W13zprYRPrxiES4N/R4uy4JFIq8ILABI7Zu1SaEqWocv62paPL+bkXju5O/if2ZdirpEDARCXTyKiUXD8XSTed7W1bwKD73zCuaG58Nt2yKvCCx8Y9DTh8b9/YO3QUTQLRREqVRj64rvnIH5Z1+OSKwe3y4ahooL5x10zfvIikW44qn7GleBibydG5kHPgQYZmR5vPjT8pcwZ8I0HFFQ2KJaNdPYMsy4bPJ3EfD6UTJwOAoDPQ96kcbcCpnnlQgsHDCNdlk2dtdHcOHjd2FrpLIxNW7Rl0cEwwbnjZ+KoT37pTvarZznXbEIc8P3yjyvCCw0KwobA7/bg+UbP0Xw4VuxrdUSpzY78D6mlZolb7rm9dgirwgsNBttDHK9fryz6VPMfvhWbItUpSRu4e4ji1SL5GV8tSXwkXcXY25Fam2zbEwQgYUW4hiNgMeP5RtTEu+orU43j0w7vjhSx8U++u4S6TaLwEJbSJzr9WP5xo9x9kM3Y3PNrsbUuO1/L/PV8siwzPOKwEIbSpyFt7/4GOc8dAs2V+9KbeZvw5MuMvO8D7+zSOQVgYX2kDjPl433Nn+Ocx6+FVtqdreqJt63vOluc8V8uGWeVwQW2i8Sv7vpM5Q+club1MR7bMZP7yqypNssAgvtGYmzsPyLT3DOw7dgW6QyVRO3Ip3O1LwPv5Oa55VdRSKw0FGR2JeFt7/4JD3F1PJ54qZrmy9/6l54bBsQeUVgoSPT6dbNE+9xDE7FvXIAnQgsHCqJA97MPPEt2F5ble5O673+95y++tNWFh5dsRhz5QA6EVg4xBJrjVxfSuJzHroVWyO7YSkLjjHQX/shosZu82UV8+GWqSIRWOgkEqcXe8z842/w9saPYe/l8u1oMo7bFoXx06fug0uJvN0d2U7YBdPpNTu+wBn/eyNmji7BScPHoXdWHgxrvLPpMyxYuxwrNn+GbLdXNiaIwEJnQxsDv8uDpHbw6IrF+Ou7rzZuZNCcmjIKePzg9A4lQQQWOhmZY2VzvVkA0HggD1GqidWeGyEEEVhoAzgdcb/xi8JhhTSxBEEEFgRBBBYEQQQWBBFYEAQRWBAEEVgQBBFYEERgQRBEYEEQRGBBEIEFQRCBBUHoULr1biRF1KJLv4io8WSL1vxerf3s4UJmfFQLb1Fs+llLKVAL9jmntleyCNzVxAWAaDKBpNFAM79AIoLjJFHtrW/xl96QiCMZrUMNaJ8HzonAFhLROtQn4i36HDOjJlqPumg9Yrar2QcVZM4H87rcIKBbimx3v4dEIZZMggiYOHA4SgYOR74/p3lfOFJ7bLPcXmS5vZmnoFkvixOGHYXfnPkT+F1uOcZmP2PVkExg6tBv7TF2+zEQAOC1Xfjl1FmojTXAUqrZ255319fi3c2f4v3NnyNpNHy2u10ujDuUUO51wW7ztFmkUJeIYUSv/rhx+g9w2oijvxJROCyJJhNY/Okq3LDwEXy4fROy3N5uJXG3EVhR6kTGUX0H4ukLr8egHr0BoHW3+1HqZdDSNE8ib/N7DS2tgzWbVp04kulJbKnZjVl/uRn/3roefo8XxnQPibtFCp2qbww8tgt/OOenGNSjN5Jap67P7KCmEhHBakVzRmh+doVWDm9Sa/TP7YkHZv8UpzxwAxxtoIjA3eAMom7RMlVKIRJrwIxRJSgZOBzapOQVBABwWRYco3H0gGE4+6gp6Vq6e7xsu8ecB6dSpZOOGJt+q0okFL6ZpzEzph0xFrZldZtyp1sIbMBwWy4U5fUCibzCXkucVJkzILcAbtvVbQ7w7DarDgwbxJyEnKwq7DNLYwBxJ9Gtmo3dQmCLCDEngVVb14MgxyMLe/OXQQD+vXUDYsl4q1aDicDtFn0ZHsuF5z5YhriTlKs0hT3lZQYRIaEdhFa9AZdlo7s8Ht1G4CyPF+9u/hx3v/5saoqAGdqk7gdqk59uMenQJTLd1Fi30femjYFhhkUKv3v971ix6VNku73d5vqZbrOU0hiDHI8XN7/8JHwuD35x3JliQxeEMv9soww3Mzd/378W4DcvP45sj69bZWfdaillpv6NOw5OHzkBcyZMw9H9hyLg9R9Ud5rBcFs2vLYbslajvdNdIOYkkNDOQX9nkVgD/r1tAx5ZsRgL1i6HbVlQoG6VSXUrgTMSExHq4jEQEQoD+cj2+A76/+uyLHhsl0xTtXsKzYg7SST1we/oqo1HsS1SCcOMHI8XzOh2hZDd/R6AVNMiJS1jV30EO+qq26QRIo2xDmrMtHAf977TZ4UstwcAddsrV7vthv7MF2ZbFlyQZZWHZzTP7AGWDf1duKaS7rHQjbMVGQJBEIEFQRCBBUEQgQVBBBYEQQQWBEEEFgRBBBYEEVgQBBFYEAQRWBBEYEEQRGBBEERgQRCaJ7BstROErgkDULbcKC8IXRJbKah8Xw60MXLSkyB0EQipa3PzfTlQ2V6fnHgsCF0ufWZke31QPXzZbNhAzksVhK4SglOH9PXwZbMamN+bklrLcamC0GVSaEJSawzM703Ka9nrbdsGIGemCkIXSaDZtm14LXu96uHLWeX3eKGNEYEFoQugjWG/x4sevpxValB+n49tZQNgyaEFoWtEYLKVjUH5fT5WeVk5C7JsdyLdxpIoLAiduv4FG4CybHciLytngTp3zHc29s4KVGpxVxC6RgoNRu+sQOW5Y76zUQHYlOfL+tByuSATwoLQ2bNnsOVyIc+X9SGATUoRmeL8fm97XG6wpNCC0Mn9BXtcbhTn93tbERnFAKYUH/lWnssHh7WSTpYgdNr6Fw5rlefyYUrxkW8x0tsJ5xx94vt9/YFqQyCAJAoLQudUmA2B+voD1XOOPvF9pAUmv9uzaVhB4Zu2y8UAjAyUIHRKjO1y8bCCwjf9bs8mAKSCoZCKJhMYWzjk+TxfNjnakSxaEDohjnYoz5dNYwuHPB9NJhAMhZQatWYNA8BVU2ctGODL3a4VlMwHC0Knq39ZK6gBvtztV02dtQAARq1Zw6q8vNwAUDbRluKCwgqP1wuWNFoQOhUMGI/Xi+KCwgqbaAsAVV5ebhQABEMh0gBdMHFauI83xzhayzEdgtCp0met+nhzzAUTp4U1QMFQiNKRGelFlEzMrE65//oX3t722XTLgWawJUMnCIc6fSatbVjH9Bu28OW5t8wgIgMiBnP6VEpmBENBRUT6pBHj789xeVkbLc0sQegEaKMpx+Xlk0aMv5+IdDAUVJndv42SMjMRETNz4NQHf/3em198WOyBYpajZwXhEEZfmDgMHTto5LqXLr3paCKKZFwFmshJRBwMBi1FFJk9ZsofCwJ55MgeYUE4tLWvMVwQyKPZY6b8URFFgsGglZF3jwjcJAqDmXNPf7DstVc3rh3jYTIShQXhEEVfYnXCwFGrX7y0fCoR1TAzmgq8h5hExGUpiavPG3fctf2y8+AYDZkXFoQOl5cdo9EvOw/njTvuWiKqLmuSOu9VYAAoJzJlZWXqhyUn/7Ok/xFPk9ulZJuhIHQwDCa3S5X0P+LpH5ac/M+ysjJVTvSN9Rn7TI2JiO8P/vzqITm9diVgQLK4QxA6LHVOwGBITq9d9wd/fvXXo+4BBS4vLzdlzCrf51t37vjj5+cFcpU2WqKwIHQA2mjOC+Sqc8cfPz/f51tXxo0rJpsnMADcCLApg5p3UvDOSX2LXzBu2wKgZXgFoZ39ddvWpL7FL8w7KXinKYO6cT89KHt/KXS6aG5g5p+V/O6X316zc3M/N5R0pQWh/VJna3T+gG1PXXj9z4iooYxZtTiFbkyliUwwFLSIaMMVk2dc3MsfSCalKy0I7SEvJ41GL38gecXkGRcT0YZgKGjtrXHVbIEBIFwa1mVlZerSY05beP644/87EAgozcbIOktBaDN5odmYQCCgzh93/H9fesxpC8vKylS4NKyb89kDwgBREIpDTOc9dsc9Cz99/3J2tAYgmx0EoQ3qXrIta/oR4//w+Jxrfk6lxByGaU6m2+xA2mSttD3zT+X/XLLpwxPthHZAZMv4C0IrYXYct2VPKxq5+PlLyk4jIof3smCj1Sl0o+kpeRUROc9fUnbFjGHj18eJbbB0pgWhdfJCx4ntGcPGr3/+krIr0vKq5srbIoHTEpv0b/DxE3OuPWv6sHEbEootMGTvoSC0oOYFQycUW9OHjdvwxJxrzyKij9NutWjBVIung4jIhDhkEdGqZy664awzR05cn7DYMsxyGp4gNENew+wkLLbOHDlx/TMX3XAWEa1KO9Xi1Y6tms8tpVIdCoUsIlr5xA+umfW9I0s+UB6XrY0xJOdKC8I+5CXWxhjlcdnfO7Lkgyd+cM0sIloZCoWsUirVrX0htJoyZlWeSqsLfvi3u25/af2qi2sjEeO13WTkulJBaBIpiWNOgnMCAXXqkLF/fvT8X11LRLsyDh1UOn5QdXg6b2dmuumlx+95ZPXrV27evQNe5ZIztQQhFXl1zCStAT374IIxx8//9ann/bxJU9gc3IvhYP9wRCa93At3nnnJz35z4rmXjO1XXJm0YRljtKTUwuGcMhtjdNKGNbZfceVvTjz3kjvPvORnRISyNpC3TSJwk0hMRKn+Wk1Dw+SfPnv/Xa+sWzWpurYGXsulAShuw99PEDqvuGAAJqaTVl5OLk4uHrvs3llzf5Xr978FgL5+qsYhjcBNIjETEQdDQSvX73/r0fOuOvmqyTNuOarfkJh2WVZSa5I9xcJhIK9Jak3aZVlH9RsSu2ryjFsePe+qk3P9/rfS+wq4reRt0wi8t7pYAdgUqTxu3oKHrntj3ZrpOxpqoLTRLmWTAcuOJqHboEAmaRw2lrL6+HNxXPHohbedceGtRYH8N0wTJ9rhhdE+MDNRaalCOKzzvFm4760Xz3hsxZKbVu/aOH5XpBo2Q9vKBsCSWgtdOFUm4xgHDsEqCORhTMHA9+dMmPbrKyafvqA6Vg8EgxaHQqYto26HCJwh3SbnlNOcO//NF654fu3yyz6q2jpod30tkHBgW5YmqZGFLiQuA8bR2oLbRs+sHBzZo/CLmaNKHrjy2Bn3EVENACpjpvJ2iLodKnCGYChkhUtTk9XM3OcPSxfOfu6DpbPXVe44YXssgmQ8ARtkLGUxUum1tK+FziIskI622mhywMrlcaOvN4Di/D6vnvmtKRWXT5leQUQ7vv6sd9CfrWNgZqJwqUJ6n2OuNwsVK1+f/uya5Zet3PL5CRvqdudFYg1wEkkoBlvKMgogfDUXJRFa6JBHNb1emQ3A2mhlCGS7XQh4/Ric3bN6XP+hr84aXfLA7HHHL6yJ1ac+FQpaHGy/dPmQC9xU5NJwWGXeUj7lQoNOFN+55OlT1uzYcMYnO7ceuzMa6VGdjCGeTEAnk7CgQKlOACuliEBkMtslWc69FVrx4KemPaFAYDAbY9gwExORhoHlcsHjciPP5UVvX6BqeO/CN0f3Gbzg6mlnv+y33OuiJtmYXYaCwQ4V95AKvJfU2iC9edlvu1GfjA987L3Xxr21Ye2kz3dtnVQdrR/5ZX0kv86JuzUb1MdicJwkXJYNRQqKCIokOAvNxzCnfwyS2oFtu5Dl9cIihWzbk+iVFajM82V9OLSgcNnkwaOWzTl66sosl2djg5NodCcYCqmOSpU7rcBNorIqDYepqcwA0MOXjcqG2sFPrV46cHc0cvqWql0jdtTWjI2Z5JBNlTu5MlpHtfEoqhpqoY1MMwsHxlIKPfw5yPH4kO/L5qL83uRVrvV9cnJX9e9R8HFPX+DFc8ZM2Zjvz9lQFa3bw5dgKKRCwSBTOzenmsv/AcxCampt48aAAAAAAElFTkSuQmCC" alt="" width="96" height="96"></div>
           <h2 class="mlogin-title">Admin Login</h2>
           <p class="mlogin-sub">Restricted access for election administrators</p>
           <form class="mlogin-form" onsubmit="handleAdminLogin(event)">
-            <div class="mlogin-field"><input type="email" id="adminEmail" placeholder="Enter your email" required>
-            </div>
-            <div class="mlogin-field"><input type="password" id="adminPass" placeholder="Enter your password" required>
-            </div>
+            <div class="mlogin-field"><svg class="mlogin-ficon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="M5 8.5l7 5 7-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><input type="email" id="adminEmail" placeholder="Email" autocomplete="off"
+                inputmode="email" required><label for="adminEmail">Email</label></div>
+            <div class="mlogin-field has-pw"><svg class="mlogin-ficon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="10" width="16" height="12" rx="3"/><circle cx="12" cy="15.5" r="1.7" fill="#fff"/><rect x="11.2" y="16" width="1.6" height="3.2" rx=".8" fill="#fff"/></svg><input type="password" id="adminPass" placeholder="Password"
+                autocomplete="current-password" required><label for="adminPass">Password</label><button type="button"
+                class="pw-toggle" onclick="togglePassword('adminPass',this)" aria-label="Show password"
+                aria-pressed="false"><i data-lucide="eye" style="width:18px;height:18px"></i></button></div>
             <div class="mlogin-row" style="justify-content:flex-end"><a href="#"
                 onclick="showToast('Contact IT support.','info');return false">Forgot password?</a></div>
             <button type="submit" class="mlogin-btn">Log In</button>
@@ -4128,7 +5609,8 @@
     <div class="admin-layout">
       <aside class="admin-sidebar" id="adminSidebar">
         <div class="admin-sidebar-header"><span class="ash-icon"><i data-lucide="vote"
-              style="width:18px;height:18px"></i></span> Digital Vote <span class="ash-badge">Admin</span></div>
+              style="width:18px;height:18px"></i></span> Digital Vote <span class="ash-badge">Admin</span><button class="btn btn-ghost btn-icon sidebar-close" onclick="setAdminDrawer(false)"
+          aria-label="Close menu"><i data-lucide="x" style="width:20px;height:20px"></i></button></div>
         <nav class="admin-sidebar-nav">
           <div class="sidebar-section-label">Overview</div>
           <a href="#" data-admin="dashboard" class="active" onclick="navigateAdmin('dashboard');return false"><i
@@ -4157,17 +5639,15 @@
             style="display:flex;align-items:center;gap:0.625rem;padding:0.5625rem 0.75rem;font-size:0.8125rem;font-weight:500;color:var(--danger);border-radius:8px"><i
               data-lucide="log-out" style="width:18px;height:18px"></i> Logout</a></div>
       </aside>
+      <div class="admin-backdrop" id="adminBackdrop" onclick="setAdminDrawer(false)"></div>
       <div class="admin-main">
         <div class="admin-topbar">
-          <div class="admin-topbar-left"><button class="btn btn-ghost btn-icon" onclick="toggleAdminSidebar()"
-              id="adminSidebarToggle" style="display:none"><i data-lucide="menu"
+          <div class="admin-topbar-left"><button class="btn btn-ghost btn-icon admin-sidebar-toggle" onclick="toggleAdminSidebar()" aria-label="Open menu" id="adminSidebarToggle"><i data-lucide="menu"
                 style="width:20px;height:20px"></i></button>
             <h2 id="adminPageTitle">Dashboard</h2>
           </div>
           <div class="admin-topbar-right">
-            <button class="btn btn-ghost btn-icon" onclick="toggleDarkMode()" aria-label="Toggle dark mode"><i
-                data-lucide="sun" style="width:18px;height:18px" id="adminDarkIcon"></i></button>
-            <button class="btn btn-ghost btn-icon" onclick="showToast('No new notifications.','info')"><i
+            <button class="btn btn-ghost btn-icon admin-bell" onclick="showToast('No new notifications.','info')"><i
                 data-lucide="bell" style="width:18px;height:18px"></i></button>
             <div
               style="display:flex;align-items:center;gap:0.5rem;padding-left:0.5rem;border-left:1px solid var(--border);margin-left:0.25rem;cursor:pointer"
@@ -4184,7 +5664,7 @@
             <div class="admin-stat-grid">
               <div class="glass-solid admin-stat-card">
                 <div class="asc-top">
-                  <div class="asc-icon" style="background:rgba(14,165,233,0.1);color:var(--accent)"><i
+                  <div class="asc-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i
                       data-lucide="graduation-cap" style="width:20px;height:20px"></i></div><span
                     class="asc-change up"><i data-lucide="trending-up" style="width:12px;height:12px"></i> +12</span>
                 </div>
@@ -4228,13 +5708,14 @@
               </div>
               <div class="glass-solid admin-stat-card">
                 <div class="asc-top">
-                  <div class="asc-icon" style="background:rgba(14,165,233,0.1);color:var(--accent)"><i
+                  <div class="asc-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i
                       data-lucide="check-circle" style="width:20px;height:20px"></i></div>
                 </div>
                 <div class="asc-value" id="adminActiveElections">2</div>
                 <div class="asc-label">Active Elections</div>
-              </div } </div>
-              <div class="admin-chart-grid">
+              </div>
+            </div>
+            <div class="admin-chart-grid">
                 <div class="glass-solid admin-chart-card">
                   <h3>Voting Activity</h3>
                   <div style="position:relative;height:260px"><canvas id="adminChartLine"></canvas></div>
@@ -4247,9 +5728,8 @@
             </div>
             <!-- Elections -->
             <div class="admin-panel" id="admin-panel-elections">
-              <div
-                style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:0.75rem">
-                <div style="display:flex;gap:0.5rem;flex:1;max-width:320px"><input type="text"
+              <div class="admin-toolbar">
+                <div class="admin-search"><input type="text"
                     placeholder="Search elections..." id="electionSearch" oninput="renderAdminElectionsTable()"
                     style="flex:1"><button class="btn btn-outline"><i data-lucide="search"
                       style="width:16px;height:16px"></i></button></div>
@@ -4275,9 +5755,8 @@
             </div>
             <!-- Candidates -->
             <div class="admin-panel" id="admin-panel-candidates">
-              <div
-                style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:0.75rem">
-                <div style="display:flex;gap:0.5rem;flex:1;max-width:320px"><input type="text"
+              <div class="admin-toolbar">
+                <div class="admin-search"><input type="text"
                     placeholder="Search candidates..." id="candidateSearch" oninput="renderAdminCandidatesTable()"
                     style="flex:1"><button class="btn btn-outline"><i data-lucide="search"
                       style="width:16px;height:16px"></i></button></div>
@@ -4341,7 +5820,7 @@
                   <option value="no">Not Eligible</option>
                 </select>
               </div>
-              <div style="display:flex;gap:0.5rem;margin-bottom:1.25rem">
+              <div class="admin-actions-row" style="margin-bottom:1.25rem">
                 <button class="btn btn-outline btn-sm" onclick="document.getElementById('studentExcelInput').click()"><i
                     data-lucide="upload" style="width:16px;height:16px"></i> Import Excel</button>
                 <button class="btn btn-outline btn-sm" onclick="exportStudentsExcel()"><i data-lucide="download"
@@ -4372,15 +5851,14 @@
                 <div
                   style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.25rem">
                   <div>
-                    <h3 style="font-size:1.125rem;display:flex;align-items:center;gap:0.5rem">College Union Election
+                    <h3 class="monitor-title">College Union Election
                       2026
                       <span class="badge badge-success badge-dot badge-pulse">LIVE</span>
                     </h3>
                     <p class="text-muted text-sm" style="margin-top:0.25rem">Real-time voting monitoring</p>
                   </div><span class="text-sm text-muted" id="monitorTime"></span>
                 </div>
-                <div
-                  style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1rem;margin-bottom:1.25rem">
+                <div class="monitor-stats">
                   <div style="text-align:center">
                     <div style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800">2,840</div>
                     <div class="text-sm text-muted">Votes Cast</div>
@@ -4407,10 +5885,9 @@
             </div>
             <!-- Results Admin -->
             <div class="admin-panel" id="admin-panel-results-admin">
-              <div
-                style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:0.75rem">
+              <div class="admin-toolbar">
                 <h3 style="font-size:1.125rem">Result Management</h3>
-                <div style="display:flex;gap:0.5rem"><button class="btn btn-outline btn-sm"
+                <div class="admin-actions-row"><button class="btn btn-outline btn-sm"
                     onclick="showToast('Exporting PDF...','info')"><i data-lucide="file-text"
                       style="width:16px;height:16px"></i> Export PDF</button><button class="btn btn-primary btn-sm"
                     id="publishResultsBtn" onclick="publishResultsAction()"><i data-lucide="globe"
@@ -4473,15 +5950,13 @@
                   </div>
                 </div>
                 <form onsubmit="saveAdminProfile(event)">
-                  <div class="form-row"
-                    style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.25rem">
+                  <div class="form-row" style="margin-bottom:1.25rem">
                     <div class="form-group" style="margin-bottom:0"><label>Full Name</label><input type="text"
                         id="adminProfileName" value="Election Admin" required></div>
                     <div class="form-group" style="margin-bottom:0"><label>Email</label><input type="email"
                         id="adminProfileEmail" value="admin@college.edu" required></div>
                   </div>
-                  <div class="form-row"
-                    style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.25rem">
+                  <div class="form-row" style="margin-bottom:1.25rem">
                     <div class="form-group" style="margin-bottom:0"><label>Phone</label><input type="tel"
                         id="adminProfilePhone" value="+91 98765 43210"></div>
                     <div class="form-group" style="margin-bottom:0"><label>Role</label><input type="text"
@@ -4489,7 +5964,7 @@
                   </div>
                   <div class="form-group"><label>Department / Office</label><input type="text" id="adminProfileDept"
                       value="Student Affairs Office"></div>
-                  <div style="display:flex;gap:0.75rem;margin-top:1.5rem"><button type="submit"
+                  <div class="admin-actions-row" style="margin-top:1.5rem"><button type="submit"
                       class="btn btn-primary"><i data-lucide="save" style="width:16px;height:16px"></i> Save
                       Changes</button><button type="button" class="btn btn-outline"
                       onclick="openModal('modalChangePassword')"><i data-lucide="key"
@@ -4500,12 +5975,12 @@
             <!-- Settings -->
             <div class="admin-panel" id="admin-panel-settings">
               <h3 style="font-size:1.125rem;margin-bottom:1.25rem">Settings</h3>
-              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem">
+              <div class="settings-grid">
                 <div class="glass-solid" style="padding:1.25rem;cursor:pointer"
                   onclick="navigateAdmin('admin-profile')">
                   <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem">
                     <div
-                      style="width:40px;height:40px;border-radius:10px;background:rgba(14,165,233,0.1);color:var(--accent);display:flex;align-items:center;justify-content:center">
+                      style="width:40px;height:40px;border-radius:10px;background:rgba(26, 163, 122,0.1);color:var(--accent);display:flex;align-items:center;justify-content:center">
                       <i data-lucide="user" style="width:20px;height:20px"></i>
                     </div>
                     <h4 style="font-size:0.9375rem">Profile</h4>
@@ -4576,9 +6051,9 @@
 
     <!-- ========== MODALS ========== -->
     <!-- Vote Confirm -->
-    <div class="modal-overlay" id="modalVoteConfirm">
-      <div class="modal">
-        <div class="modal-icon" style="background:rgba(14,165,233,0.1);color:var(--accent)"><i
+    <div class="modal-overlay center" id="modalVoteConfirm">
+      <div class="modal center">
+        <div class="modal-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i
             data-lucide="shield-check" style="width:28px;height:28px"></i></div>
         <h3>Submit Your Vote?</h3>
         <p>Your selections are ready to be submitted. You cannot change your vote after submission.</p>
@@ -4643,8 +6118,8 @@
       </div>
     </div>
     <!-- Delete Confirm -->
-    <div class="modal-overlay" id="modalDelete">
-      <div class="modal">
+    <div class="modal-overlay center" id="modalDelete">
+      <div class="modal center">
         <div class="modal-icon" style="background:var(--danger-bg);color:var(--danger)"><i data-lucide="trash-2"
             style="width:28px;height:28px"></i></div>
         <h3>Delete Candidate?</h3>
@@ -4681,8 +6156,8 @@
           <p class="text-sm text-muted" style="margin-top:-0.75rem;margin-bottom:1.25rem">Set the exact date and time
             voting opens and closes — the gap between them is the election's time window.</p>
           <div class="form-group"><label>Positions *</label>
-            <div id="elPositionsBox"
-              style="display:flex;flex-direction:column;gap:0.625rem;padding:0.875rem;border:1px solid var(--border-strong);border-radius:var(--radius);max-height:220px;overflow-y:auto">
+            <div id="elPositionsBox" class="pos-box"
+              style="display:flex;flex-direction:column;gap:0.625rem;padding:0.875rem;border:1px solid var(--border-strong);border-radius:var(--radius);overflow-y:auto">
               <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Chairman"> Chairman</label>
               <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Vice Chairman"> Vice
                 Chairman</label>
@@ -4705,8 +6180,8 @@
       </div>
     </div>
     <!-- Delete Election Confirm -->
-    <div class="modal-overlay" id="modalDeleteElection">
-      <div class="modal">
+    <div class="modal-overlay center" id="modalDeleteElection">
+      <div class="modal center">
         <div class="modal-icon" style="background:var(--danger-bg);color:var(--danger)"><i data-lucide="x-circle"
             style="width:28px;height:28px"></i></div>
         <h3 id="deleteElectionTitle">Delete Election?</h3>
@@ -4863,7 +6338,7 @@
       ];
 
       /* ===== STATE ===== */
-      let state = { currentPage: 'landing', isLoggedIn: false, isAdmin: false, isDarkMode: false, voting: { electionId: null, selections: {}, currentStep: 0, submitted: false }, adminPage: 'dashboard', votedElections: new Set(), myVotes: {}, charts: {}, resultsPublished: false, electionDefaults: { type: 'General', durationDays: 7 }, notifPrefs: { email: true, inApp: true, resultsReady: false }, profilePhoto: 'https://picsum.photos/seed/arjun/120/120', adminProfilePhoto: 'https://picsum.photos/seed/admin/120/120' };
+      let state = { currentPage: 'landing', isLoggedIn: false, isAdmin: false, voting: { electionId: null, selections: {}, currentStep: 0, submitted: false }, adminPage: 'dashboard', votedElections: new Set(), myVotes: {}, charts: {}, resultsPublished: false, electionDefaults: { type: 'General', durationDays: 7 }, notifPrefs: { email: true, inApp: true, resultsReady: false }, profilePhoto: 'https://picsum.photos/seed/arjun/120/120', adminProfilePhoto: 'https://picsum.photos/seed/admin/120/120' };
       let nextCandId = 10;
       let nextElectionId = 5;
 
@@ -4881,19 +6356,24 @@
       }
 
       /* ===== NAVIGATION ===== */
+      const TAB_FOR_PAGE = { landing: 'landing', elections: 'elections', 'election-detail': 'elections', 'results-public': 'results-public', results: 'results-public', dashboard: 'account', profile: 'account' };
+      const NO_TABBAR_PAGES = ['admin', 'login', 'admin-login', 'voting', 'vote-review', 'vote-success'];
       function navigateTo(page) {
         $$('.page').forEach(p => p.classList.remove('active'));
         const t = $(`#page-${page}`);
-        if (t) { t.classList.add('active'); state.currentPage = page } else { $('#page-404').classList.add('active'); state.currentPage = '404'; return }
+        if (t) { t.classList.add('active'); state.currentPage = page } else { $('#page-404').classList.add('active'); state.currentPage = '404'; page = '404' }
         const hideNav = ['admin', 'login', 'admin-login'];
+        const hideFooter = ['admin', 'login', 'admin-login', 'voting', 'vote-review', 'vote-success'];
         $('#navbar').style.display = hideNav.includes(page) ? 'none' : '';
-        $('#siteFooter').style.display = hideNav.includes(page) ? 'none' : '';
-        $$('.navbar-nav a, .mobile-menu a[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === page));
+        $('#siteFooter').style.display = hideFooter.includes(page) ? 'none' : '';
+        document.body.classList.toggle('show-tabbar', !NO_TABBAR_PAGES.includes(page));
+        $$('.navbar-nav a[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === page));
+        $$('.tabbar a[data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === TAB_FOR_PAGE[page]));
+        setAdminDrawer(false);
         window.scrollTo(0, 0);
         setTimeout(() => lucide.createIcons(), 50);
         if (page === 'landing') initLanding();
-        if (page === 'login') { const c = $('#lvActiveCount'); if (c) c.textContent = elections.filter(e => e.status === 'active').length }
-        if (page === 'elections') renderAllElections('all');
+        if (page === 'elections') renderElectionCards($('#allElections'), elections);
         if (page === 'results-public') renderPublicResults();
         if (page === 'results') renderResultsPage();
         if (page === 'dashboard') renderDashboard();
@@ -4905,13 +6385,12 @@
         if (page === 'admin') { navigateAdmin(state.adminPage); setTimeout(() => initAdminCharts(), 100) }
       }
 
-      /* ===== DARK MODE ===== */
-      function toggleDarkMode() { state.isDarkMode = !state.isDarkMode; document.documentElement.setAttribute('data-theme', state.isDarkMode ? 'dark' : 'light'); localStorage.setItem('dv-dark', state.isDarkMode ? '1' : '0'); updateDarkModeIcons(); if (state.currentPage === 'admin') initAdminCharts(); if (state.currentPage === 'results') renderResultsCharts() }
-      function updateDarkModeIcons() { const n = state.isDarkMode ? 'moon' : 'sun'; const b = $('#darkModeBtn'); if (b) b.innerHTML = `<i data-lucide="${n}" style="width:18px;height:18px"></i>`; const a = $('#adminDarkIcon'); if (a) a.setAttribute('data-lucide', n); setTimeout(() => lucide.createIcons(), 50) }
 
       /* ===== MOBILE ===== */
-      function toggleMobileMenu() { $('#mobileMenu').classList.toggle('open'); $('#mobileOverlay').classList.toggle('open') }
-      function toggleAdminSidebar() { $('#adminSidebar').classList.toggle('open') }
+      function setAdminDrawer(open) { if (window.innerWidth > 900) open = false; $('#adminSidebar').classList.toggle('open', open); $('#adminBackdrop').classList.toggle('open', open); document.body.classList.toggle('drawer-open', open) }
+      function toggleAdminSidebar() { setAdminDrawer(!$('#adminSidebar').classList.contains('open')) }
+      function timeGreeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
+      function togglePassword(id, btn) { const inp = document.getElementById(id); const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; btn.setAttribute('aria-pressed', String(show)); btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); btn.innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}" style="width:18px;height:18px"></i>`; lucide.createIcons({ nodes: [btn] }) }
 
       /* ===== ADMIN NAV ===== */
       function navigateAdmin(page) {
@@ -4920,8 +6399,9 @@
         const t = $(`#admin-panel-${page}`); if (t) t.classList.add('active');
         $$('.admin-sidebar-nav a').forEach(a => a.classList.toggle('active', a.dataset.admin === page));
         const titles = { dashboard: 'Dashboard', elections: 'Election Management', candidates: 'Candidate Management', students: 'Student Management', monitor: 'Voting Monitor', 'results-admin': 'Result Management', audit: 'Audit Logs', 'admin-profile': 'My Profile', settings: 'Settings' };
-        $('#adminPageTitle').textContent = titles[page] || page;
-        $('#adminSidebar').classList.remove('open');
+        const shortTitles = { dashboard: 'Dashboard', elections: 'Elections', candidates: 'Candidates', students: 'Students', monitor: 'Voting Monitor', 'results-admin': 'Results', audit: 'Audit Logs', 'admin-profile': 'My Profile', settings: 'Settings' };
+        $('#adminPageTitle').textContent = (window.innerWidth <= 900 ? shortTitles : titles)[page] || page;
+        setAdminDrawer(false);
         setTimeout(() => lucide.createIcons(), 50);
         if (page === 'dashboard') { updateCandidateCounts(); $('#adminTotalCands').textContent = candidates.length; $('#adminActiveElections').textContent = elections.filter(e => e.status === 'active').length; initAdminCharts() }
         if (page === 'elections') renderAdminElectionsTable();
@@ -4959,7 +6439,7 @@
         const e = elections.find(el => el.id === currentElectionId); if (!e) return;
         updateCandidateCounts(); const cands = candidates.filter(c => c.electionId === e.id);
         const posCounts = {}; cands.forEach(c => { posCounts[c.position] = (posCounts[c.position] || 0) + 1 });
-        $('#electionDetailContent').innerHTML = `<div class="ed-header"><div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;flex-wrap:wrap">${getStatusBadge(e.status)}<span class="text-sm text-muted"><i data-lucide="calendar" style="width:13px;height:13px;display:inline;vertical-align:-2px"></i> Ends: ${formatDateTime(e.endDate)}</span></div><h1>${e.title}</h1><p style="color:var(--text-secondary);margin-top:0.5rem;max-width:640px">${e.description}</p></div><div class="ed-stats"><div class="glass ed-stat"><div class="ed-num">${e.eligible.toLocaleString()}</div><div class="ed-label">Eligible Voters</div></div><div class="glass ed-stat"><div class="ed-num">${cands.length}</div><div class="ed-label">Candidates</div></div><div class="glass ed-stat"><div class="ed-num">${e.posList.length}</div><div class="ed-label">Positions</div></div><div class="glass ed-stat"><div class="ed-num">${e.votes.toLocaleString()}</div><div class="ed-label">Votes Cast</div></div></div><h2 style="font-size:1.125rem;margin-bottom:1rem">Election Positions</h2><div class="positions-grid">${e.posList.map(pos => { const cnt = posCounts[pos] || 0; return `<div class="glass-solid pos-card" onclick="startVotingForPosition(${e.id},'${pos.replace(/'/g, "\\'")}')"><div class="pc-icon"><i data-lucide="user" style="width:20px;height:20px"></i></div><div><h3>${pos}</h3><p>${cnt} candidate${cnt !== 1 ? 's' : ''}</p></div></div>` }).join('')}</div>`;
+        $('#electionDetailContent').innerHTML = `<div class="ed-header"><div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;flex-wrap:wrap">${getStatusBadge(e.status)}<span class="text-sm text-muted"><i data-lucide="calendar" style="width:13px;height:13px;display:inline;vertical-align:-2px"></i> Ends: ${formatDateTime(e.endDate)}</span></div><h1>${e.title}</h1><p style="color:var(--text-secondary);margin-top:0.5rem;max-width:640px">${e.description}</p></div><div class="ed-stats"><div class="glass ed-stat"><div class="ed-num">${e.eligible.toLocaleString()}</div><div class="ed-label">Eligible Voters</div></div><div class="glass ed-stat"><div class="ed-num">${cands.length}</div><div class="ed-label">Candidates</div></div><div class="glass ed-stat"><div class="ed-num">${e.posList.length}</div><div class="ed-label">Positions</div></div><div class="glass ed-stat"><div class="ed-num">${e.votes.toLocaleString()}</div><div class="ed-label">Votes Cast</div></div></div><h2 style="font-size:1.125rem;margin-bottom:1rem">Election Positions</h2><div class="positions-grid">${e.posList.map(pos => { const cnt = posCounts[pos] || 0; return `<div class="glass-solid pos-card" onclick="startVotingForPosition(${e.id},'${pos.replace(/'/g, "\\'")}')"><div class="pc-icon"><i data-lucide="user" style="width:20px;height:20px"></i></div><div><h3>${pos}</h3><p>${cnt} candidate${cnt !== 1 ? 's' : ''}</p></div><i data-lucide="chevron-right" class="pc-chevron"></i></div>` }).join('')}</div>`;
         setTimeout(() => lucide.createIcons(), 50);
       }
 
@@ -4992,7 +6472,7 @@
       function renderVoteReview() {
         const e = elections.find(el => el.id === state.voting.electionId); if (!e) return;
         const cands = candidates.filter(c => c.electionId === e.id);
-        let items = ''; e.posList.forEach(pos => { const cid = state.voting.selections[pos]; const c = cands.find(c => c.id === cid); if (c) items += `<div class="review-item"><div class="ri-pos">${pos}</div><div class="ri-candidate"><img src="${candPhotoUrl(c, 72)}" alt="${c.name}" class="ri-photo"><div><div class="ri-name">${c.name}</div><div class="text-sm text-muted">${c.dept}</div><div class="rc-bar"><div class="rc-bar-fill" style="width:0%" data-width="${c.pct}%"></div></div></div></div></div>` });
+        let items = ''; e.posList.forEach(pos => { const cid = state.voting.selections[pos]; const c = cands.find(c => c.id === cid); if (c) items += `<div class="review-item"><div class="ri-pos">${pos}</div><div class="ri-candidate"><img src="${candPhotoUrl(c, 72)}" alt="${c.name}" class="ri-photo"><div><div class="ri-name">${c.name}</div><div class="text-sm text-muted">${c.dept}</div></div></div></div>` });
         $('#reviewContent').innerHTML = `<h2>Review Your Vote</h2><p class="review-sub">Please verify your selections before submitting.</p>${items}<div class="review-warning"><i data-lucide="alert-triangle" style="width:20px;height:20px;flex-shrink:0"></i>Once your vote is submitted, it cannot be changed.</div>`;
         setTimeout(() => lucide.createIcons(), 50);
       }
@@ -5018,13 +6498,16 @@
       function handleStudentLogout() { state.isLoggedIn = false; updateNavbarForLogin(); navigateTo('landing'); showToast('Logged out.', 'info') }
       function updateNavbarForLogin() {
         const r = $('#navbarRight');
-        if (state.isLoggedIn) r.innerHTML = `<button class="btn btn-ghost btn-icon" onclick="toggleDarkMode()" aria-label="Toggle dark mode" id="darkModeBtn"><i data-lucide="${state.isDarkMode ? 'moon' : 'sun'}" style="width:18px;height:18px"></i></button><button class="btn btn-ghost btn-sm" onclick="navigateTo('dashboard')"><i data-lucide="layout-dashboard" style="width:16px;height:16px"></i> Dashboard</button><img src="${state.profilePhoto}" alt="Profile" onclick="navigateTo('profile')" title="My Profile" style="width:32px;height:32px;border-radius:50%;object-fit:cover;cursor:pointer;border:1px solid var(--border)"><button class="btn btn-outline btn-sm" onclick="handleStudentLogout()"><i data-lucide="log-out" style="width:16px;height:16px"></i> Logout</button>`;
-        else r.innerHTML = `<button class="btn btn-ghost btn-icon" onclick="toggleDarkMode()" aria-label="Toggle dark mode" id="darkModeBtn"><i data-lucide="${state.isDarkMode ? 'moon' : 'sun'}" style="width:18px;height:18px"></i></button><a href="#" class="btn btn-outline btn-sm" onclick="navigateTo('login');return false">Login</a>`;
+        const tab = $('#tabAccount');
+        if (tab) tab.innerHTML = state.isLoggedIn ? `<i data-lucide="layout-dashboard" style="width:22px;height:22px"></i><span>Dashboard</span>` : `<i data-lucide="log-in" style="width:22px;height:22px"></i><span>Sign In</span>`;
+        if (state.isLoggedIn) r.innerHTML = `<button class="btn btn-ghost btn-sm nav-desktop-only" onclick="navigateTo('dashboard')"><i data-lucide="layout-dashboard" style="width:16px;height:16px"></i> Dashboard</button><img src="${state.profilePhoto}" alt="Profile" onclick="navigateTo('profile')" title="My Profile" style="width:var(--avatar-size,32px);height:var(--avatar-size,32px);padding:var(--avatar-pad,0px);box-sizing:content-box;border-radius:50%;object-fit:cover;cursor:pointer;border:1px solid var(--border)"><button class="btn btn-outline btn-sm nav-desktop-only" onclick="handleStudentLogout()"><i data-lucide="log-out" style="width:16px;height:16px"></i> Logout</button>`;
+        else r.innerHTML = `<a href="#" class="btn btn-outline btn-sm" onclick="navigateTo('login');return false">Login</a>`;
         setTimeout(() => lucide.createIcons(), 50);
       }
 
       /* ===== DASHBOARD ===== */
       function renderDashboard() {
+        const g = $('#dashGreeting'); if (g) g.textContent = `${timeGreeting()}, Arjun!`;
         $('#dashVotesCast').textContent = state.votedElections.size;
         updateCandidateCounts();
         let html = ''; elections.forEach(e => { const v = state.votedElections.has(e.id); const cv = e.status === 'active' && !v; html += `<div class="glass election-card"><div class="ec-header"><div class="ec-icon"><i data-lucide="vote" style="width:22px;height:22px"></i></div><div style="flex:1"><div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem">${getStatusBadge(e.status)}</div><div class="ec-title">${e.title}</div></div></div><div class="ec-meta"><span>${e.posList.length} positions</span><span>${e.candidates} candidates</span></div>${e.status === 'active' ? `<div class="ec-progress" style="margin-top:0.5rem"><div class="ec-progress-bar" style="width:${e.progress}%"></div></div>` : ''}<div class="ec-footer"><span class="text-sm" style="font-weight:${v ? '600' : '400'};color:${v ? 'var(--success)' : 'var(--text-muted)'}">${v ? 'VOTE SUBMITTED ✓' : 'NOT VOTED'}</span>${cv ? `<button class="btn btn-primary btn-sm" onclick="startVoting(${e.id})">Cast Your Vote <i data-lucide="arrow-right" style="width:14px;height:14px"></i></button>` : v ? `<button class="btn btn-outline btn-sm" onclick="openElectionDetail(${e.id})">View Election</button>` : e.status === 'closed' ? `<button class="btn btn-outline btn-sm" onclick="navigateTo('results-public')">View Results</button>` : `<button class="btn btn-outline btn-sm" onclick="openElectionDetail(${e.id})">View Details</button>`}</div></div>` });
@@ -5093,9 +6576,9 @@
         setTimeout(() => { lucide.createIcons(); $$('.rc-bar-fill').forEach(b => { setTimeout(() => { b.style.width = b.dataset.width }, 200) }) }, 50);
       }
       function renderResultsCharts() {
-        const dk = state.isDarkMode; const tc = dk ? '#94A3B8' : '#64748B'; const gc = dk ? 'rgba(51,65,85,0.3)' : 'rgba(148,163,184,0.2)';
-        const d = document.getElementById('chartDept'); if (d) { if (state.charts.dept) state.charts.dept.destroy(); state.charts.dept = new Chart(d, { type: 'bar', data: { labels: ['Computer Sci', 'Electronics', 'Mechanical', 'Civil', 'Electrical', 'IT'], datasets: [{ label: 'Turnout %', data: [89, 82, 76, 78, 80, 85], backgroundColor: 'rgba(30,64,175,0.7)', borderRadius: 6, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 }, callback: v => v + '%' }, grid: { color: gc }, max: 100 } } } }) }
-        const n = document.getElementById('chartDonut'); if (n) { if (state.charts.donut) state.charts.donut.destroy(); state.charts.donut = new Chart(n, { type: 'doughnut', data: { labels: ['Voted', 'Not Voted'], datasets: [{ data: [2840, 660], backgroundColor: ['rgba(16,185,129,0.8)', dk ? 'rgba(51,65,85,0.4)' : 'rgba(148,163,184,0.3)'], borderWidth: 0, cutout: '72%' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: tc, padding: 16, font: { size: 12 } } } } } }) }
+        const tc = '#64748B'; const gc = 'rgba(148,163,184,0.2)';
+        const d = document.getElementById('chartDept'); if (d) { if (state.charts.dept) state.charts.dept.destroy(); state.charts.dept = new Chart(d, { type: 'bar', data: { labels: ['Computer Sci', 'Electronics', 'Mechanical', 'Civil', 'Electrical', 'IT'], datasets: [{ label: 'Turnout %', data: [89, 82, 76, 78, 80, 85], backgroundColor: 'rgba(15, 122, 85,0.7)', borderRadius: 6, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 }, callback: v => v + '%' }, grid: { color: gc }, max: 100 } } } }) }
+        const n = document.getElementById('chartDonut'); if (n) { if (state.charts.donut) state.charts.donut.destroy(); state.charts.donut = new Chart(n, { type: 'doughnut', data: { labels: ['Voted', 'Not Voted'], datasets: [{ data: [2840, 660], backgroundColor: ['rgba(16,185,129,0.8)', 'rgba(148,163,184,0.3)'], borderWidth: 0, cutout: '72%' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: tc, padding: 16, font: { size: 12 } } } } } }) }
       }
 
       /* ===== ADMIN LOGIN ===== */
@@ -5104,9 +6587,9 @@
 
       /* ===== ADMIN CHARTS ===== */
       function initAdminCharts() {
-        const dk = state.isDarkMode; const tc = dk ? '#94A3B8' : '#64748B'; const gc = dk ? 'rgba(51,65,85,0.3)' : 'rgba(148,163,184,0.2)';
-        const l = document.getElementById('adminChartLine'); if (l) { if (state.charts.line) state.charts.line.destroy(); state.charts.line = new Chart(l, { type: 'line', data: { labels: ['9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM'], datasets: [{ label: 'Votes', data: [120, 380, 620, 890, 1150, 1480, 1920, 2380, 2840], borderColor: '#2563EB', backgroundColor: 'rgba(37,99,235,0.08)', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#2563EB', borderWidth: 2 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 } }, grid: { color: gc } } } } }) }
-        const b = document.getElementById('adminChartBar'); if (b) { if (state.charts.bar) state.charts.bar.destroy(); state.charts.bar = new Chart(b, { type: 'bar', data: { labels: ['CS', 'EC', 'ME', 'CE', 'EE', 'IT'], datasets: [{ label: 'Turnout %', data: [89, 82, 76, 78, 80, 85], backgroundColor: ['rgba(30,64,175,0.7)', 'rgba(14,165,233,0.7)', 'rgba(16,185,129,0.7)', 'rgba(245,158,11,0.7)', 'rgba(124,58,237,0.7)', 'rgba(239,68,68,0.7)'], borderRadius: 6, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 }, callback: v => v + '%' }, grid: { color: gc }, max: 100 } } } }) }
+        const tc = '#64748B'; const gc = 'rgba(148,163,184,0.2)';
+        const l = document.getElementById('adminChartLine'); if (l) { if (state.charts.line) state.charts.line.destroy(); state.charts.line = new Chart(l, { type: 'line', data: { labels: ['9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM'], datasets: [{ label: 'Votes', data: [120, 380, 620, 890, 1150, 1480, 1920, 2380, 2840], borderColor: '#0B6B49', backgroundColor: 'rgba(15, 122, 85,0.08)', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#0B6B49', borderWidth: 2 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 } }, grid: { color: gc } } } } }) }
+        const b = document.getElementById('adminChartBar'); if (b) { if (state.charts.bar) state.charts.bar.destroy(); state.charts.bar = new Chart(b, { type: 'bar', data: { labels: ['CS', 'EC', 'ME', 'CE', 'EE', 'IT'], datasets: [{ label: 'Turnout %', data: [89, 82, 76, 78, 80, 85], backgroundColor: ['rgba(15, 122, 85,0.7)', 'rgba(26, 163, 122,0.7)', 'rgba(16,185,129,0.7)', 'rgba(245,158,11,0.7)', 'rgba(124,58,237,0.7)', 'rgba(239,68,68,0.7)'], borderRadius: 6, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 }, callback: v => v + '%' }, grid: { color: gc }, max: 100 } } } }) }
       }
 
       /* ===== ADMIN: ELECTIONS TABLE ===== */
@@ -5114,7 +6597,7 @@
         const q = ($('#electionSearch') ? $('#electionSearch').value : '').toLowerCase();
         const filtered = elections.filter(e => !q || e.title.toLowerCase().includes(q));
         updateCandidateCounts();
-        $('#adminElectionsTable').innerHTML = filtered.map(e => `<tr><td class="font-medium">${e.title}</td><td>${getStatusBadge(e.status)}</td><td class="text-sm">${formatDateTime(e.startDate)}</td><td class="text-sm">${formatDateTime(e.endDate)}</td><td>${e.candidates}</td><td>${e.votes.toLocaleString()}</td><td><div class="table-actions"><button onclick="showToast('Viewing election.','info')" title="View"><i data-lucide="eye" style="width:14px;height:14px"></i></button><button onclick="showToast('Edit form.','info')" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteElectionModal(${e.id},'${e.title.replace(/'/g, "\\'")}')" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
+        $('#adminElectionsTable').innerHTML = filtered.map(e => `<tr><td class="font-medium td-primary" data-label="Election">${e.title}</td><td data-label="Status">${getStatusBadge(e.status)}</td><td class="text-sm" data-label="Start">${formatDateTime(e.startDate)}</td><td class="text-sm" data-label="End">${formatDateTime(e.endDate)}</td><td data-label="Candidates">${e.candidates}</td><td data-label="Votes">${e.votes.toLocaleString()}</td><td data-label="Actions"><div class="table-actions"><button onclick="showToast('Viewing election.','info')" title="View"><i data-lucide="eye" style="width:14px;height:14px"></i></button><button onclick="showToast('Edit form.','info')" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteElectionModal(${e.id},'${e.title.replace(/'/g, "\\'")}')" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
         setTimeout(() => lucide.createIcons(), 50);
       }
 
@@ -5144,7 +6627,7 @@
       function renderAdminCandidatesTable() {
         const q = ($('#candidateSearch') ? $('#candidateSearch').value : '').toLowerCase();
         const filtered = candidates.filter(c => !q || c.name.toLowerCase().includes(q) || c.dept.toLowerCase().includes(q) || c.position.toLowerCase().includes(q));
-        $('#adminCandidatesTable').innerHTML = filtered.map(c => `<tr><td><div style="display:flex;align-items:center;gap:0.5rem"><img src="${candPhotoUrl(c, 64)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover"><span class="font-medium">${c.name}</span></div></td><td>${c.position}</td><td>${c.dept}</td><td class="text-sm">${c.year}</td><td><span class="badge badge-success">Approved</span></td><td><div class="table-actions"><button onclick="editCandidate(${c.id})" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteCandidateModal(${c.id})" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
+        $('#adminCandidatesTable').innerHTML = filtered.map(c => `<tr><td class="td-primary" data-label="Candidate"><div style="display:flex;align-items:center;gap:0.5rem"><img src="${candPhotoUrl(c, 64)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover"><span class="font-medium">${c.name}</span></div></td><td data-label="Position">${c.position}</td><td data-label="Department">${c.dept}</td><td class="text-sm" data-label="Year">${c.year}</td><td data-label="Status"><span class="badge badge-success">Approved</span></td><td data-label="Actions"><div class="table-actions"><button onclick="editCandidate(${c.id})" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteCandidateModal(${c.id})" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
         setTimeout(() => lucide.createIcons(), 50);
       }
 
@@ -5205,14 +6688,14 @@
             Object.values(s.votedFor).forEach(sel => { Object.entries(sel).forEach(([pos, cid]) => { const c = candidates.find(x => x.id === cid); if (c) parts.push(`${c.name} (${pos})`) }) });
             if (parts.length) votedForHtml = `<span class="text-sm" title="${parts.join(', ')}">${parts[0].split(' (')[0]}${parts.length > 1 ? ` +${parts.length - 1}` : ''}</span>`;
           }
-          return `<tr><td class="font-medium">${s.id}</td><td>${s.name}</td><td>${s.dept}</td><td>${s.year}</td><td>${s.eligible ? '<span class="badge badge-success">Yes</span>' : '<span class="badge badge-danger">No</span>'}</td><td>${s.voted ? '<span class="badge badge-success">Voted</span>' : '<span class="badge badge-neutral">Not Voted</span>'}</td><td>${votedForHtml}</td></tr>`;
+          return `<tr><td class="font-medium td-sub">${s.id}</td><td class="td-primary" data-label="Name">${s.name}</td><td data-label="Department">${s.dept}</td><td data-label="Year">${s.year}</td><td data-label="Eligible">${s.eligible ? '<span class="badge badge-success">Yes</span>' : '<span class="badge badge-danger">No</span>'}</td><td data-label="Voting Status">${s.voted ? '<span class="badge badge-success">Voted</span>' : '<span class="badge badge-neutral">Not Voted</span>'}</td><td data-label="Voted For">${votedForHtml}</td></tr>`;
         }).join('');
         setTimeout(() => lucide.createIcons(), 50);
       }
 
       /* ===== ADMIN: RESULTS TABLE / PUBLISH ===== */
       function renderAdminResultsTable() {
-        let rows = ''; Object.keys(resultData).forEach(pos => { const sorted = [...resultData[pos]].sort((a, b) => b.votes - a.votes); const total = sorted.reduce((s, c) => s + c.votes, 0); const getPlace = i => sorted[i] ? `${sorted[i].name} (${sorted[i].pct}%)` : '—'; rows += `<tr><td class="font-medium">${pos}</td><td>${total.toLocaleString()}</td><td><span class="badge badge-success">${getPlace(0)}</span></td><td>${getPlace(1)}</td><td>${getPlace(2)}</td><td>81.1%</td><td><span class="badge ${state.resultsPublished ? 'badge-success' : 'badge-warning'}">${state.resultsPublished ? 'Published' : 'Unpublished'}</span></td></tr>` });
+        let rows = ''; Object.keys(resultData).forEach(pos => { const sorted = [...resultData[pos]].sort((a, b) => b.votes - a.votes); const total = sorted.reduce((s, c) => s + c.votes, 0); const getPlace = i => sorted[i] ? `${sorted[i].name} (${sorted[i].pct}%)` : '—'; rows += `<tr><td class="font-medium td-primary" data-label="Position">${pos}</td><td data-label="Total Votes">${total.toLocaleString()}</td><td data-label="1st Place"><span class="badge badge-success">${getPlace(0)}</span></td><td data-label="2nd Place">${getPlace(1)}</td><td data-label="3rd Place">${getPlace(2)}</td><td data-label="Turnout">81.1%</td><td data-label="Status"><span class="badge ${state.resultsPublished ? 'badge-success' : 'badge-warning'}">${state.resultsPublished ? 'Published' : 'Unpublished'}</span></td></tr>` });
         $('#adminResultsTable').innerHTML = rows;
         const btn = $('#publishResultsBtn');
         if (btn) { btn.innerHTML = state.resultsPublished ? `<i data-lucide="check-circle" style="width:16px;height:16px"></i> Results Published` : `<i data-lucide="globe" style="width:16px;height:16px"></i> Publish Results`; btn.disabled = state.resultsPublished; btn.style.opacity = state.resultsPublished ? '0.6' : '1'; btn.style.cursor = state.resultsPublished ? 'default' : 'pointer' }
@@ -5228,7 +6711,7 @@
 
       /* ===== ADMIN: AUDIT LOGS ===== */
       function renderAuditLogs() {
-        $('#auditLogsTable').innerHTML = auditLogs.map(l => `<tr><td class="text-sm">${l.time}</td><td class="font-medium">${l.admin}</td><td>${l.action}</td><td>${l.module}</td><td><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${l.status.toUpperCase()}</span></td></tr>`).join('');
+        $('#auditLogsTable').innerHTML = auditLogs.map(l => `<tr><td class="text-sm td-primary" data-label="Timestamp">${l.time}</td><td class="font-medium" data-label="Administrator">${l.admin}</td><td data-label="Action">${l.action}</td><td data-label="Module">${l.module}</td><td data-label="Status"><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${l.status.toUpperCase()}</span></td></tr>`).join('');
         setTimeout(() => lucide.createIcons(), 50);
       }
 
@@ -5284,9 +6767,19 @@
       }
 
       /* ===== MODALS ===== */
-      function openModal(id) { $(`#${id}`).classList.add('open') }
-      function closeModal(id) { $(`#${id}`).classList.remove('open') }
-      document.addEventListener('click', e => { if (e.target.classList.contains('modal-overlay') && e.target.classList.contains('open')) e.target.classList.remove('open') });
+      function syncBodyLock() { document.body.classList.toggle('modal-open', $$('.modal-overlay.open').length > 0) }
+      function openModal(id) { const m = $(`#${id}`); if (!m) return; m.classList.add('open'); syncBodyLock(); const sheet = m.querySelector('.modal'); if (sheet) { sheet.style.transform = ''; sheet.style.transition = '' } }
+      function closeModal(id) { const m = $(`#${id}`); if (!m) return; m.classList.remove('open'); syncBodyLock() }
+      document.addEventListener('click', e => { if (e.target.classList.contains('modal-overlay') && e.target.classList.contains('open')) closeModal(e.target.id) });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.modal-overlay.open').forEach(m => closeModal(m.id)) });
+
+      /* Bottom sheets on phones: drag down to dismiss */
+      (function () {
+        let sheet = null, startY = 0, dy = 0, dragging = false;
+        document.addEventListener('touchstart', e => { const s = e.target.closest && e.target.closest('.modal-overlay.open .modal'); if (!s || s.classList.contains('center')) return; sheet = s; startY = e.touches[0].clientY; dy = 0; dragging = sheet.scrollTop <= 0 }, { passive: true });
+        document.addEventListener('touchmove', e => { if (!sheet) return; dy = e.touches[0].clientY - startY; if (dragging && sheet.scrollTop <= 0 && dy > 0) { sheet.style.transition = 'none'; sheet.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault() } }, { passive: false });
+        document.addEventListener('touchend', () => { if (!sheet) return; const s = sheet; sheet = null; s.style.transition = 'transform 0.25s ease'; if (dragging && dy > 90) { s.style.transform = 'translateY(100%)'; setTimeout(() => closeModal(s.closest('.modal-overlay').id), 250) } else { s.style.transform = '' } });
+      })();
 
       /* ===== TOASTS ===== */
       function showToast(msg, type) { const icons = { success: 'check-circle', error: 'alert-circle', info: 'info' }; const c = $('#toastContainer'); const t = document.createElement('div'); t.className = `toast toast-${type || 'info'}`; t.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="toast-icon"></i><span>${msg}</span>`; c.appendChild(t); lucide.createIcons({ nodes: [t] }); setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t) }, 4200) }
@@ -5295,8 +6788,7 @@
       window.addEventListener('scroll', () => { const n = $('#navbar'); if (n) n.classList.toggle('scrolled', window.scrollY > 10) });
 
       /* ===== RESPONSIVE ===== */
-      function checkAdminResponsive() { const t = $('#adminSidebarToggle'); if (t) t.style.display = window.innerWidth <= 768 ? 'flex' : 'none'; if (window.innerWidth > 768) $('#adminSidebar').classList.remove('open') }
-      window.addEventListener('resize', checkAdminResponsive);
+      window.addEventListener('resize', () => { if (window.innerWidth > 900) setAdminDrawer(false) });
 
       function downloadExcelCsv(filename, rows) {
         if (!rows.length) { showToast('There is no data to export.', 'error'); return; }
@@ -5426,13 +6918,10 @@
         reader.readAsArrayBuffer(file);
       }
 
-      /* ===== ADMIN LOGIN DOTS ===== */
-      function createAdminDots() { const c = $('#alpDots'); if (!c) return; let html = ''; for (let i = 0; i < 40; i++) { html += `<div class="alp-dot" style="left:${Math.random() * 100}%;top:${Math.random() * 100}%;opacity:${0.1 + Math.random() * 0.3}"></div>` } c.innerHTML = html }
 
       /* ===== INIT ===== */
       document.addEventListener('DOMContentLoaded', () => {
-        if (localStorage.getItem('dv-dark') === '1') { state.isDarkMode = true; document.documentElement.setAttribute('data-theme', 'dark') }
-        updateDarkModeIcons(); lucide.createIcons(); initLanding(); renderAdminTables(); checkAdminResponsive(); createAdminDots();
+        document.body.classList.add('show-tabbar'); lucide.createIcons(); initLanding(); renderAdminTables();
         setInterval(() => { const el = $('#monitorTime'); if (el) el.textContent = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }, 1000);
       });
 
