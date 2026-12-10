@@ -1,0 +1,10 @@
+{
+  "name": "Digital Vote",
+  "short_name": "Digital Vote",
+  "start_url": "./#/home",
+  "display": "standalone",
+  "background_color": "#f3f5f7",
+  "theme_color": "#0f4c5c",
+  "description": "College election portal",
+  "icons": []
+}
