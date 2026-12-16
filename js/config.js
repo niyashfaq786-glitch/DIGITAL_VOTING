@@ -21,4 +21,8 @@
       );
     }
   };
+<<<<<<< HEAD
 })();
+=======
+})();
+>>>>>>> 91eae44 (Phase 3: data layer, auth, TOTP 2FA, and student import script)
