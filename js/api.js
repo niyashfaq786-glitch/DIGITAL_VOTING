@@ -1,26 +1,214 @@
-// All Supabase data access lives in this module.
-import { supabase } from "./supabase.js";
-export { supabase };
-export async function getSession(){const {data,error}=await supabase.auth.getSession();if(error)throw error;return data.session;}
-export async function signIn(identifier,password,isAdmin=false,domain="digitalvote.local"){
-  const email=isAdmin?identifier.trim():`${identifier.trim().toLowerCase()}@${domain}`;
-  const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;return data;
-}
-export async function signOut(){const {error}=await supabase.auth.signOut();if(error)throw error;}
-export async function profile(){const {data,error}=await supabase.from("profiles").select("*").single();if(error)throw error;return data;}
-export async function elections(){const {data,error}=await supabase.from("elections").select("*").order("start_at",{ascending:false});if(error)throw error;return data||[];}
-export async function election(id){
- const {data,error}=await supabase.from("elections").select("*,positions(*,candidates(*))").eq("id",id).single();if(error)throw error;return data;
-}
-export async function voterStatus(id){const {data,error}=await supabase.from("voter_status").select("*").eq("election_id",id).maybeSingle();if(error)throw error;return data;}
-export async function startVoting(id){const {data,error}=await supabase.rpc("start_voting",{p_election_id:id});if(error)throw error;return data;}
-export async function castVote(id,selections){const {data,error}=await supabase.rpc("cast_vote",{p_election_id:id,p_selections:selections});if(error)throw error;return data;}
-export async function getResults(id){const {data,error}=await supabase.rpc("get_results",{p_election_id:id});if(error)throw error;return data||[];}
-export async function adminCreateElection(payload){const {data,error}=await supabase.rpc("admin_create_election",payload);if(error)throw error;return data;}
-export async function adminCreatePosition(electionId,title){const {data,error}=await supabase.rpc("admin_create_position",{p_election_id:electionId,p_title:title});if(error)throw error;return data;}
-export async function adminCreateCandidate(payload){const {data,error}=await supabase.rpc("admin_create_candidate",payload);if(error)throw error;return data;}
-export async function adminStudents(){const {data,error}=await supabase.from("profiles").select("id,student_id,full_name,department,year,role,eligible").eq("role","student").order("student_id");if(error)throw error;return data||[];}
-export async function setEligibility(userId,eligible){const {data,error}=await supabase.rpc("admin_set_eligibility",{p_user_id:userId,p_eligible:eligible});if(error)throw error;return data;}
-export async function publishResults(id){const {data,error}=await supabase.rpc("publish_results",{p_election_id:id});if(error)throw error;return data;}
-export async function auditLogs(){const {data,error}=await supabase.from("audit_logs").select("*").order("at",{ascending:false}).limit(100);if(error)throw error;return data||[];}
-export async function adminResetVoter(electionId,userId,reason){const {data,error}=await supabase.rpc("admin_reset_voter",{p_election_id:electionId,p_user_id:userId,p_reason:reason});if(error)throw error;return data;}
+// =====================================================================
+// Digital Vote - Data & Auth API Layer (No DOM manipulation here)
+// =====================================================================
+(function () {
+  function mapStudentIdToEmail(studentId) {
+    const clean = String(studentId || '').trim().toLowerCase();
+    const domain = (window.DV_CONFIG && window.DV_CONFIG.STUDENT_LOGIN_DOMAIN) || 'digitalvote.local';
+    return clean.includes('@') ? clean : `${clean}@${domain}`;
+  }
+
+  async function fetchOwnProfile(client, userId) {
+    const { data, error } = await client
+      .from('profiles')
+      .select('id, role, student_id, full_name, email, avatar_url, preferences, created_at')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  async function fetchOwnRoster(client, studentId) {
+    const { data, error } = await client
+      .from('students')
+      .select('id, student_id, full_name, department, year, email, active')
+      .eq('student_id', studentId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  async function signOut() {
+    const client = window.getSupabaseClient();
+    if (!client) return;
+    const { error } = await client.auth.signOut({ scope: 'global' });
+    if (error) throw error;
+  }
+
+  async function signInStudent(studentId, password) {
+    const client = window.requireSupabaseClient();
+    const email = mapStudentIdToEmail(studentId);
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+
+    const profile = await fetchOwnProfile(client, data.user.id);
+    if (!profile || profile.role !== 'student' || !profile.student_id) {
+      await client.auth.signOut({ scope: 'global' });
+      throw new Error('This account is not registered as a student voter.');
+    }
+
+    const roster = await fetchOwnRoster(client, profile.student_id);
+    if (!roster || roster.active !== true) {
+      await client.auth.signOut({ scope: 'global' });
+      throw new Error('Your student account is inactive or not on the authorized roster.');
+    }
+
+    return { session: data.session, profile, roster };
+  }
+
+  async function getMfaStatus(client) {
+    const [{ data: aal, error: aalErr }, { data: factors, error: facErr }] = await Promise.all([
+      client.auth.mfa.getAuthenticatorAssuranceLevel(),
+      client.auth.mfa.listFactors()
+    ]);
+    if (aalErr) throw aalErr;
+    if (facErr) throw facErr;
+    const totpFactors = (factors && factors.totp ? factors.totp : []).filter((f) => f.status === 'verified');
+    return {
+      currentLevel: aal ? aal.currentLevel : 'aal1',
+      nextLevel: aal ? aal.nextLevel : 'aal1',
+      totpFactors
+    };
+  }
+
+  async function signInAdmin(email, password) {
+    const client = window.requireSupabaseClient();
+    const { data, error } = await client.auth.signInWithPassword({
+      email: String(email || '').trim(),
+      password
+    });
+    if (error) throw error;
+
+    const profile = await fetchOwnProfile(client, data.user.id);
+    if (!profile || profile.role !== 'admin') {
+      await client.auth.signOut({ scope: 'global' });
+      throw new Error('This account does not have administrator access.');
+    }
+
+    const mfa = await getMfaStatus(client);
+    return { session: data.session, profile, mfa };
+  }
+
+  async function verifyAdminTotp(factorId, code) {
+    const client = window.requireSupabaseClient();
+    const cleanCode = String(code || '').replace(/\s+/g, '');
+    const { data: challenge, error: chErr } = await client.auth.mfa.challenge({ factorId });
+    if (chErr) throw chErr;
+    const { data, error } = await client.auth.mfa.verify({
+      factorId,
+      challengeId: challenge.id,
+      code: cleanCode
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function enrollAdminTotp() {
+    const client = window.requireSupabaseClient();
+    const { data, error } = await client.auth.mfa.enroll({
+      factorType: 'totp',
+      friendlyName: 'Digital Vote Admin'
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function completeAdminTotpEnrollment(factorId, code) {
+    const client = window.requireSupabaseClient();
+    const cleanCode = String(code || '').replace(/\s+/g, '');
+    const { data, error } = await client.auth.mfa.challengeAndVerify({
+      factorId,
+      code: cleanCode
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function restoreCurrentUser() {
+    const client = window.getSupabaseClient();
+    if (!client) return null;
+
+    const { data, error } = await client.auth.getSession();
+    if (error || !data || !data.session) return null;
+
+    const profile = await fetchOwnProfile(client, data.session.user.id);
+    if (!profile) {
+      await client.auth.signOut({ scope: 'global' });
+      return null;
+    }
+
+    if (profile.role === 'student') {
+      if (!profile.student_id) {
+        await client.auth.signOut({ scope: 'global' });
+        return null;
+      }
+      const roster = await fetchOwnRoster(client, profile.student_id);
+      if (!roster || roster.active !== true) {
+        await client.auth.signOut({ scope: 'global' });
+        return null;
+      }
+      return { session: data.session, profile, roster, requiresMfa: false };
+    }
+
+    if (profile.role === 'admin') {
+      const mfa = await getMfaStatus(client);
+      const requiresMfa = mfa.totpFactors.length > 0 && mfa.currentLevel !== 'aal2';
+      return { session: data.session, profile, roster: null, mfa, requiresMfa };
+    }
+
+    await client.auth.signOut({ scope: 'global' });
+    return null;
+  }
+
+  function onAuthStateChange(callback) {
+    const client = window.getSupabaseClient();
+    if (!client) return null;
+    return client.auth.onAuthStateChange(callback);
+  }
+
+  async function updateMyPassword(newPassword) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+  }
+
+  async function getElectionStats() {
+    const client = window.requireSupabaseClient();
+    const { data, error } = await client.rpc('get_election_stats');
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function startVoting(electionId) {
+    const client = window.requireSupabaseClient();
+    const { data, error } = await client.rpc('start_voting', { p_election_id: electionId });
+    if (error) throw error;
+    return data;
+  }
+
+  async function submitBallot(electionId, choices) {
+    const client = window.requireSupabaseClient();
+    const { data, error } = await client.rpc('submit_ballot', {
+      p_election_id: electionId,
+      p_choices: choices
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  window.dvApi = {
+    mapStudentIdToEmail,
+    signInStudent,
+    signInAdmin,
+    verifyAdminTotp,
+    enrollAdminTotp,
+    completeAdminTotpEnrollment,
+    restoreCurrentUser,
+    onAuthStateChange,
+    signOut,
+    updateMyPassword,
+    getElectionStats,
+    startVoting,
+    submitBallot
+  };
+})();

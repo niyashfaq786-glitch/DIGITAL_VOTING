@@ -1,0 +1,8 @@
+# Never commit secrets, environment files, or generated student password sheets
+.env
+.env.*
+node_modules/
+scripts/credentials-*.csv
+*.local.csv
+.DS_Store
+Thumbs.db

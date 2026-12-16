@@ -1,27 +1,923 @@
-import {getSession,profile,signOut} from "./api.js";
-import {renderLogin,bindLogin} from "./auth.js";
-import {homePage,electionPage,resultsPage} from "./pages.js";
-import {votePage,bindVote} from "./voting.js";
-import {adminPage,bindAdmin} from "./admin.js";
-import {getRoute,toast,errorText} from "./utils.js";
-const app=document.querySelector("#app"),nav=document.querySelector("#nav");
-let session=null,user=null;
-async function refreshAuth(){session=await getSession();user=null;if(session){try{user=await profile();}catch(e){console.error(e);}}}
-function renderNav(){nav.innerHTML=user?`<a class="nav-link" href="#/home">Home</a>${user.role==="admin"?'<a class="nav-link" href="#/admin">Admin</a>':""}<button class="nav-link" id="logout">Sign out</button>`:`<a class="nav-link" href="#/home">Home</a><a class="nav-link" href="#/login">Login</a>`;}
-async function render(){
- app.innerHTML='<div class="loading">Loading…</div>';
- try{
-  await refreshAuth();renderNav();const route=getRoute().split("/");
-  if(route[0]==="login"){app.innerHTML=await renderLogin();bindLogin();return;}
-  if(route[0]==="election"&&route[1]){app.innerHTML=await electionPage(route[1],user);const b=document.querySelector("#beginVote");b?.addEventListener("click",()=>location.hash=`/vote/${route[1]}`);return;}
-  if(route[0]==="vote"&&route[1]){if(!user||user.role!=="student")throw new Error("Please sign in with an eligible student account.");app.innerHTML=await votePage(route[1]);bindVote(app,route[1]);return;}
-  if(route[0]==="results"&&route[1]){app.innerHTML=await resultsPage(route[1]);return;}
-  if(route[0]==="admin"){if(!user||user.role!=="admin")throw new Error("Administrator access required.");app.innerHTML=await adminPage();bindAdmin(app);return;}
-  app.innerHTML=await homePage(user);
- }catch(e){app.innerHTML=`<div class="card empty"><h2>Unable to open this page</h2><p>${String(e.message||"Please try again.").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}</p><a class="btn primary" href="#/home">Go home</a></div>`;}
+// =====================================================================
+// Digital Vote - Application Page & UI Logic (Global handlers for index.html)
+// =====================================================================
+
+/* Temporary prototype data (replaced by Supabase queries in Phases 4-8) */
+let elections = [
+  { id: 1, title: 'College Union Election 2026', status: 'active', description: 'Annual college union election for the academic year 2026-27.', startDate: '2026-08-10', endDate: '2026-08-24', candidates: 0, votes: 2840, eligible: 3500, progress: 81, posList: ['Chairperson', 'General Secretary', 'Arts Secretary', 'Sports Secretary'] },
+  { id: 2, title: 'Department Council Election 2026', status: 'active', description: 'Election for department-level student council representatives.', startDate: '2026-08-15', endDate: '2026-08-22', candidates: 0, votes: 1560, eligible: 2100, progress: 74, posList: ['CS Representative', 'EC Representative', 'ME Representative'] },
+  { id: 3, title: 'Cultural Committee Election', status: 'upcoming', description: 'Election for cultural committee members.', startDate: '2026-09-01', endDate: '2026-09-05', candidates: 0, votes: 0, eligible: 3500, progress: 0, posList: ['Cultural Secretary', 'Event Coordinator'] },
+  { id: 4, title: 'Sports Council Election 2026', status: 'closed', description: 'Sports council election completed.', startDate: '2026-07-10', endDate: '2026-07-15', candidates: 0, votes: 2980, eligible: 3500, progress: 85, posList: ['Sports Secretary', 'Team Captain'] }
+];
+
+let candidates = [
+  { id: 1, name: 'Arjun Mehta', dept: 'Computer Science', year: '3rd Year', position: 'Chairperson', electionId: 1, photo: 'arjun', desc: 'Focused on digital transformation of student services.' },
+  { id: 2, name: 'Priya Sharma', dept: 'Electronics', year: '3rd Year', position: 'Chairperson', electionId: 1, photo: 'priya', desc: 'Advocating for better hostel facilities and scholarships.' },
+  { id: 3, name: 'Rahul Kumar', dept: 'Mechanical', year: '4th Year', position: 'Chairperson', electionId: 1, photo: 'rahul', desc: 'Committed to strengthening industry partnerships.' },
+  { id: 4, name: 'Sneha Reddy', dept: 'Civil Engineering', year: '3rd Year', position: 'General Secretary', electionId: 1, photo: 'sneha', desc: 'Dedicated to transparent administration.' },
+  { id: 5, name: 'Vikram Patel', dept: 'Computer Science', year: '2nd Year', position: 'General Secretary', electionId: 1, photo: 'vikram', desc: 'Bringing fresh perspectives with technology-driven engagement.' },
+  { id: 6, name: 'Ananya Gupta', dept: 'Electrical', year: '3rd Year', position: 'Arts Secretary', electionId: 1, photo: 'ananya', desc: 'Passionate about promoting art and culture on campus.' },
+  { id: 7, name: 'Meera Joshi', dept: 'Information Tech', year: '2nd Year', position: 'Arts Secretary', electionId: 1, photo: 'meera', desc: 'Organizing inclusive cultural events.' },
+  { id: 8, name: 'Kavya Nair', dept: 'Information Tech', year: '3rd Year', position: 'Sports Secretary', electionId: 1, photo: 'kavya', desc: 'Former state-level athlete.' },
+  { id: 9, name: 'Deepak Singh', dept: 'Mechanical', year: '4th Year', position: 'Sports Secretary', electionId: 1, photo: 'deepak', desc: 'Experienced sports coordinator.' }
+];
+
+let students = [
+  { id: 'STU2024001', name: 'Arjun Mehta', dept: 'Computer Science', year: '3rd', eligible: true, voted: true },
+  { id: 'STU2024002', name: 'Priya Sharma', dept: 'Electronics', year: '3rd', eligible: true, voted: true },
+  { id: 'STU2024003', name: 'Rahul Kumar', dept: 'Mechanical', year: '4th', eligible: true, voted: false },
+  { id: 'STU2024004', name: 'Sneha Reddy', dept: 'Civil Engineering', year: '3rd', eligible: true, voted: true },
+  { id: 'STU2024005', name: 'Vikram Patel', dept: 'Computer Science', year: '2nd', eligible: true, voted: true },
+  { id: 'STU2024006', name: 'Ananya Gupta', dept: 'Electrical', year: '3rd', eligible: true, voted: false },
+  { id: 'STU2024007', name: 'Kavya Nair', dept: 'Information Tech', year: '3rd', eligible: true, voted: true },
+  { id: 'STU2024008', name: 'Deepak Singh', dept: 'Mechanical', year: '4th', eligible: false, voted: false },
+  { id: 'STU2024009', name: 'Meera Joshi', dept: 'Information Tech', year: '2nd', eligible: true, voted: true },
+  { id: 'STU2024010', name: 'Rohan Das', dept: 'Electronics', year: '3rd', eligible: true, voted: false }
+];
+
+const resultData = {
+  'Chairperson': [{ name: 'Arjun Mehta', dept: 'Computer Science', votes: 425, pct: 46.8, photo: 'arjun' }, { name: 'Priya Sharma', dept: 'Electronics', votes: 317, pct: 34.9, photo: 'priya' }, { name: 'Rahul Kumar', dept: 'Mechanical', votes: 166, pct: 18.3, photo: 'rahul' }],
+  'General Secretary': [{ name: 'Sneha Reddy', dept: 'Civil Engineering', votes: 520, pct: 58.1, photo: 'sneha' }, { name: 'Vikram Patel', dept: 'Computer Science', votes: 375, pct: 41.9, photo: 'vikram' }],
+  'Arts Secretary': [{ name: 'Ananya Gupta', dept: 'Electrical', votes: 480, pct: 55.2, photo: 'ananya' }, { name: 'Meera Joshi', dept: 'Information Tech', votes: 390, pct: 44.8, photo: 'meera' }],
+  'Sports Secretary': [{ name: 'Kavya Nair', dept: 'Information Tech', votes: 460, pct: 53.4, photo: 'kavya' }, { name: 'Deepak Singh', dept: 'Mechanical', votes: 402, pct: 46.6, photo: 'deepak' }]
+};
+
+let auditLogs = [
+  { time: '14 Aug 2026, 10:42 AM', admin: 'Election Admin', action: 'Published Results', module: 'Results', status: 'success' },
+  { time: '14 Aug 2026, 10:38 AM', admin: 'Election Admin', action: 'Verified Results', module: 'Results', status: 'success' },
+  { time: '13 Aug 2026, 11:00 PM', admin: 'System', action: 'Election Closed Automatically', module: 'Elections', status: 'success' },
+  { time: '12 Aug 2026, 02:15 PM', admin: 'Election Admin', action: 'Added Candidate', module: 'Candidates', status: 'success' },
+  { time: '10 Aug 2026, 09:00 AM', admin: 'Election Admin', action: 'Started Election', module: 'Elections', status: 'success' },
+  { time: '09 Aug 2026, 04:30 PM', admin: 'Election Admin', action: 'Imported Students', module: 'Students', status: 'success' },
+  { time: '08 Aug 2026, 11:00 AM', admin: 'Election Admin', action: 'Created Election', module: 'Elections', status: 'success' }
+];
+
+/* ===== STATE ===== */
+let state = {
+  currentPage: 'landing',
+  isLoggedIn: false,
+  isAdmin: false,
+  role: null,
+  user: null,
+  roster: null,
+  pendingMfa: null,
+  pendingTotpEnroll: null,
+  voting: { electionId: null, selections: {}, currentStep: 0, submitted: false },
+  adminPage: 'dashboard',
+  votedElections: new Set(),
+  myVotes: {},
+  charts: {},
+  resultsPublished: false,
+  electionDefaults: { type: 'General', durationDays: 7 },
+  notifPrefs: { email: true, inApp: true, resultsReady: false },
+  profilePhoto: 'https://picsum.photos/seed/student/120/120',
+  adminProfilePhoto: 'https://picsum.photos/seed/admin/120/120'
+};
+let nextCandId = 10;
+let nextElectionId = 5;
+let currentElectionId = 1;
+let candPendingPhoto = null;
+
+function candPhotoUrl(c, size) {
+  size = size || 96;
+  return c.photoData ? c.photoData : `https://picsum.photos/seed/${esc(c.photo)}/${size}/${size}`;
 }
-nav.addEventListener("click",async e=>{if(e.target.id==="logout"){try{await signOut();await render();toast("Signed out.");}catch(err){toast(errorText(err));}}});
-document.querySelector("#themeToggle").addEventListener("click",()=>document.body.classList.toggle("dark"));
-window.addEventListener("hashchange",render);
-if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
-render();
+function updateCandidateCounts() {
+  elections.forEach((e) => {
+    e.candidates = candidates.filter((c) => c.electionId === e.id).length;
+  });
+}
+
+/* ===== NAVIGATION & ROLE-BASED GUARDS ===== */
+const TAB_FOR_PAGE = { landing: 'landing', elections: 'elections', 'election-detail': 'elections', 'results-public': 'results-public', results: 'results-public', dashboard: 'account', profile: 'account' };
+const NO_TABBAR_PAGES = ['admin', 'login', 'admin-login', 'voting', 'vote-review', 'vote-success'];
+const STUDENT_PAGES = ['dashboard', 'voting', 'vote-review', 'vote-success', 'results', 'profile'];
+const ADMIN_PAGES = ['admin'];
+
+function resetAuthState() {
+  state.isLoggedIn = false;
+  state.isAdmin = false;
+  state.role = null;
+  state.user = null;
+  state.roster = null;
+  state.pendingMfa = null;
+  state.pendingTotpEnroll = null;
+  state.voting = { electionId: null, selections: {}, currentStep: 0, submitted: false };
+  state.votedElections = new Set();
+  state.myVotes = {};
+  updateNavbarForLogin();
+}
+
+function navigateTo(page, opts) {
+  const silent = opts && opts.silent;
+  if (STUDENT_PAGES.includes(page) && (!state.isLoggedIn || state.role !== 'student')) {
+    if (!silent) showToast('Please sign in with an active student account.', 'info');
+    page = 'login';
+  } else if (ADMIN_PAGES.includes(page) && (!state.isAdmin || state.role !== 'admin')) {
+    if (!silent) showToast('Administrator authentication required.', 'info');
+    page = 'admin-login';
+  } else if (page === 'login' && state.isLoggedIn && state.role === 'student') {
+    page = 'dashboard';
+  } else if (page === 'admin-login' && state.isAdmin && state.role === 'admin') {
+    page = 'admin';
+  }
+
+  $$('.page').forEach((p) => p.classList.remove('active'));
+  const t = $(`#page-${page}`);
+  if (t) {
+    t.classList.add('active');
+    state.currentPage = page;
+  } else {
+    $('#page-404').classList.add('active');
+    state.currentPage = '404';
+    page = '404';
+  }
+
+  const hideNav = ['admin', 'login', 'admin-login'];
+  const hideFooter = ['admin', 'login', 'admin-login', 'voting', 'vote-review', 'vote-success'];
+  $('#navbar').style.display = hideNav.includes(page) ? 'none' : '';
+  $('#siteFooter').style.display = hideFooter.includes(page) ? 'none' : '';
+  document.body.classList.toggle('show-tabbar', !NO_TABBAR_PAGES.includes(page));
+  $$('.navbar-nav a[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page));
+  $$('.tabbar a[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === TAB_FOR_PAGE[page]));
+  setAdminDrawer(false);
+  window.scrollTo(0, 0);
+  setTimeout(() => window.lucide && lucide.createIcons(), 50);
+
+  if (page === 'landing') initLanding();
+  if (page === 'elections') renderElectionCards($('#allElections'), elections);
+  if (page === 'results-public') renderPublicResults();
+  if (page === 'results') renderResultsPage();
+  if (page === 'dashboard') renderDashboard();
+  if (page === 'election-detail') renderElectionDetail();
+  if (page === 'voting') renderVotingStep();
+  if (page === 'vote-review') renderVoteReview();
+  if (page === 'vote-success') renderVoteSuccess();
+  if (page === 'profile') renderProfile();
+  if (page === 'admin') {
+    applyAdminIdentity();
+    navigateAdmin(state.adminPage);
+    setTimeout(() => initAdminCharts(), 100);
+  }
+}
+
+/* ===== MOBILE ===== */
+function setAdminDrawer(open) {
+  if (window.innerWidth > 900) open = false;
+  $('#adminSidebar').classList.toggle('open', open);
+  $('#adminBackdrop').classList.toggle('open', open);
+  document.body.classList.toggle('drawer-open', open);
+}
+function toggleAdminSidebar() { setAdminDrawer(!$('#adminSidebar').classList.contains('open')); }
+function togglePassword(id, btn) {
+  const inp = document.getElementById(id);
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  btn.setAttribute('aria-pressed', String(show));
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  btn.innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}" style="width:18px;height:18px"></i>`;
+  lucide.createIcons({ nodes: [btn] });
+}
+
+/* ===== ADMIN NAV ===== */
+function applyAdminIdentity() {
+  const name = (state.user && state.user.full_name) || 'Election Admin';
+  const email = (state.user && state.user.email) || '';
+  if ($('#adminTopName')) $('#adminTopName').textContent = name;
+  if ($('#profileDisplayName')) $('#profileDisplayName').textContent = name;
+  if ($('#adminProfileName')) $('#adminProfileName').value = name;
+  if ($('#adminProfileEmail') && email) $('#adminProfileEmail').value = email;
+}
+
+function navigateAdmin(page) {
+  if (!state.isAdmin || state.role !== 'admin') {
+    navigateTo('admin-login');
+    return;
+  }
+  state.adminPage = page;
+  $$('.admin-panel').forEach((p) => p.classList.remove('active'));
+  const t = $(`#admin-panel-${page}`);
+  if (t) t.classList.add('active');
+  $$('.admin-sidebar-nav a').forEach((a) => a.classList.toggle('active', a.dataset.admin === page));
+  const titles = { dashboard: 'Dashboard', elections: 'Election Management', candidates: 'Candidate Management', students: 'Student Management', monitor: 'Voting Monitor', 'results-admin': 'Result Management', audit: 'Audit Logs', 'admin-profile': 'My Profile', settings: 'Settings' };
+  const shortTitles = { dashboard: 'Dashboard', elections: 'Elections', candidates: 'Candidates', students: 'Students', monitor: 'Voting Monitor', 'results-admin': 'Results', audit: 'Audit Logs', 'admin-profile': 'My Profile', settings: 'Settings' };
+  $('#adminPageTitle').textContent = (window.innerWidth <= 900 ? shortTitles : titles)[page] || page;
+  setAdminDrawer(false);
+  setTimeout(() => lucide.createIcons(), 50);
+  if (page === 'dashboard') {
+    updateCandidateCounts();
+    $('#adminTotalCands').textContent = candidates.length;
+    $('#adminActiveElections').textContent = elections.filter((e) => e.status === 'active').length;
+    initAdminCharts();
+  }
+  if (page === 'elections') renderAdminElectionsTable();
+  if (page === 'candidates') renderAdminCandidatesTable();
+  if (page === 'students') renderAdminStudentsTable();
+  if (page === 'audit') renderAuditLogs();
+  if (page === 'results-admin') renderAdminResultsTable();
+}
+
+/* ===== AUTHENTICATION (SUPABASE) ===== */
+async function handleStudentLogin(ev) {
+  ev.preventDefault();
+  const studentId = $('#studentId').value.trim();
+  const password = $('#studentPass').value;
+  if (!studentId || !password) {
+    showToast('Please enter your Student ID and password.', 'error');
+    return;
+  }
+  const btn = ev.target.querySelector('button[type="submit"]');
+  setButtonLoading(btn, true, 'Signing in...');
+  try {
+    const { profile, roster } = await window.dvApi.signInStudent(studentId, password);
+    state.isLoggedIn = true;
+    state.isAdmin = false;
+    state.role = 'student';
+    state.user = profile;
+    state.roster = roster;
+    state.profilePhoto = profile.avatar_url || `https://picsum.photos/seed/${encodeURIComponent(profile.student_id)}/120/120`;
+    $('#studentPass').value = '';
+    updateNavbarForLogin();
+    navigateTo('dashboard');
+    showToast(`Welcome back, ${profile.full_name}!`, 'success');
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to sign in.'), 'error');
+  } finally {
+    setButtonLoading(btn, false);
+  }
+}
+
+async function handleStudentLogout() {
+  try {
+    await window.dvApi.signOut();
+  } catch (err) {
+    console.warn(err);
+  }
+  resetAuthState();
+  navigateTo('landing');
+  showToast('Logged out.', 'info');
+}
+
+function completeAdminSignIn(profile, hasTotp) {
+  state.isAdmin = true;
+  state.isLoggedIn = false;
+  state.role = 'admin';
+  state.user = profile;
+  state.pendingMfa = null;
+  if ($('#adminPass')) $('#adminPass').value = '';
+  navigateTo('admin');
+  showToast(`Welcome, ${profile.full_name}.`, 'success');
+  if (!hasTotp) {
+    showToast('Security tip: Enable TOTP Two-Factor Authentication under Settings -> Security.', 'info');
+  }
+}
+
+async function handleAdminLogin(ev) {
+  ev.preventDefault();
+  const email = $('#adminEmail').value.trim();
+  const password = $('#adminPass').value;
+  if (!email || !password) {
+    showToast('Please enter your email and password.', 'error');
+    return;
+  }
+  const btn = ev.target.querySelector('button[type="submit"]');
+  setButtonLoading(btn, true, 'Verifying...');
+  try {
+    const { profile, mfa } = await window.dvApi.signInAdmin(email, password);
+    if (mfa.totpFactors.length > 0 && mfa.currentLevel !== 'aal2') {
+      state.pendingMfa = { profile, factorId: mfa.totpFactors[0].id };
+      $('#adminTotpCode').value = '';
+      openModal('modalAdminTotp');
+      setTimeout(() => $('#adminTotpCode').focus(), 100);
+      return;
+    }
+    completeAdminSignIn(profile, mfa.totpFactors.length > 0);
+  } catch (err) {
+    showToast(friendlyError(err, 'Administrator sign-in failed.'), 'error');
+  } finally {
+    setButtonLoading(btn, false);
+  }
+}
+
+async function submitAdminTotp(ev) {
+  ev.preventDefault();
+  if (!state.pendingMfa) return;
+  const code = $('#adminTotpCode').value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    showToast('Enter the 6-digit authenticator code.', 'error');
+    return;
+  }
+  const btn = ev.target.querySelector('button[type="submit"]');
+  setButtonLoading(btn, true, 'Checking...');
+  try {
+    await window.dvApi.verifyAdminTotp(state.pendingMfa.factorId, code);
+    const profile = state.pendingMfa.profile;
+    closeModal('modalAdminTotp');
+    completeAdminSignIn(profile, true);
+  } catch (err) {
+    showToast(friendlyError(err, 'Invalid authenticator code.'), 'error');
+  } finally {
+    setButtonLoading(btn, false);
+  }
+}
+
+async function cancelAdminTotp() {
+  closeModal('modalAdminTotp');
+  try {
+    await window.dvApi.signOut();
+  } catch (err) {
+    console.warn(err);
+  }
+  resetAuthState();
+}
+
+async function openAdminTotpEnroll() {
+  if (!state.isAdmin) return;
+  try {
+    const data = await window.dvApi.enrollAdminTotp();
+    state.pendingTotpEnroll = { factorId: data.id };
+    const qrImg = $('#totpEnrollQr');
+    const secretEl = $('#totpEnrollSecret');
+    if (qrImg && data.totp && data.totp.qr_code && data.totp.qr_code.startsWith('data:image/svg+xml')) {
+      qrImg.src = data.totp.qr_code;
+    }
+    if (secretEl) secretEl.textContent = (data.totp && data.totp.secret) || '';
+    $('#totpEnrollCode').value = '';
+    closeModal('modalChangePassword');
+    openModal('modalAdminTotpEnroll');
+  } catch (err) {
+    showToast(friendlyError(err, 'Could not start TOTP enrollment.'), 'error');
+  }
+}
+
+async function submitAdminTotpEnroll(ev) {
+  ev.preventDefault();
+  if (!state.pendingTotpEnroll) return;
+  const code = $('#totpEnrollCode').value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    showToast('Enter the 6-digit code from your authenticator app.', 'error');
+    return;
+  }
+  const btn = ev.target.querySelector('button[type="submit"]');
+  setButtonLoading(btn, true, 'Enabling...');
+  try {
+    await window.dvApi.completeAdminTotpEnrollment(state.pendingTotpEnroll.factorId, code);
+    state.pendingTotpEnroll = null;
+    closeModal('modalAdminTotpEnroll');
+    showToast('Two-factor authentication (TOTP) enabled!', 'success');
+  } catch (err) {
+    showToast(friendlyError(err, 'Verification failed. Check your code and try again.'), 'error');
+  } finally {
+    setButtonLoading(btn, false);
+  }
+}
+
+async function handleAdminLogout() {
+  try {
+    await window.dvApi.signOut();
+  } catch (err) {
+    console.warn(err);
+  }
+  resetAuthState();
+  navigateTo('landing');
+  showToast('Admin session ended.', 'info');
+}
+
+function updateNavbarForLogin() {
+  const r = $('#navbarRight');
+  const tab = $('#tabAccount');
+  if (tab) {
+    tab.innerHTML = state.isLoggedIn
+      ? '<i data-lucide="layout-dashboard" style="width:22px;height:22px"></i><span>Dashboard</span>'
+      : '<i data-lucide="log-in" style="width:22px;height:22px"></i><span>Sign In</span>';
+  }
+  if (state.isLoggedIn) {
+    r.innerHTML = `<button class="btn btn-ghost btn-sm nav-desktop-only" onclick="navigateTo('dashboard')"><i data-lucide="layout-dashboard" style="width:16px;height:16px"></i> Dashboard</button><img src="${esc(state.profilePhoto)}" alt="Profile" onclick="navigateTo('profile')" title="My Profile" style="width:var(--avatar-size,32px);height:var(--avatar-size,32px);padding:var(--avatar-pad,0px);box-sizing:content-box;border-radius:50%;object-fit:cover;cursor:pointer;border:1px solid var(--border)"><button class="btn btn-outline btn-sm nav-desktop-only" onclick="handleStudentLogout()"><i data-lucide="log-out" style="width:16px;height:16px"></i> Logout</button>`;
+  } else {
+    r.innerHTML = '<a href="#" class="btn btn-outline btn-sm" onclick="navigateTo(\'login\');return false">Login</a>';
+  }
+  setTimeout(() => window.lucide && lucide.createIcons(), 50);
+}
+
+/* ===== LANDING ===== */
+function initLanding() { updateCandidateCounts(); renderElectionCards($('#landingElections'), elections.slice(0, 3)); animateCounters(); animateHeroTurnout(); }
+function animateHeroTurnout() {
+  const activeEls = elections.filter((e) => e.status === 'active');
+  const totalVotes = activeEls.reduce((s, e) => s + e.votes, 0);
+  const totalEligible = activeEls.reduce((s, e) => s + e.eligible, 0);
+  const pct = totalEligible ? Math.round((totalVotes / totalEligible) * 100) : 0;
+  const pctEl = $('#heroTurnoutPct');
+  const subEl = $('#heroTurnoutSub');
+  if (!pctEl) return;
+  let c = 0;
+  const step = Math.max(1, Math.ceil(pct / 40));
+  const i = setInterval(() => {
+    c += step;
+    if (c >= pct) { c = pct; clearInterval(i); }
+    pctEl.textContent = c + '% Turnout';
+  }, 25);
+  subEl.textContent = `${totalVotes.toLocaleString()} votes · ${activeEls.length} active now`;
+}
+function renderElectionCards(c, list) {
+  if (!list.length) {
+    c.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:3rem"><div style="font-size:2.5rem;margin-bottom:1rem;opacity:0.3"><i data-lucide="inbox" style="width:48px;height:48px;margin:0 auto;display:block"></i></div><h3 style="color:var(--text-muted);font-size:1rem">No Elections Found</h3></div>';
+    setTimeout(() => lucide.createIcons(), 50);
+    return;
+  }
+  c.innerHTML = list.map((e) => `<div class="glass election-card" onclick="openElectionDetail(${Number(e.id)})" style="cursor:pointer"><div class="ec-header"><div class="ec-icon"><i data-lucide="vote" style="width:22px;height:22px"></i></div><div style="flex:1"><div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem">${getStatusBadge(e.status)}</div><div class="ec-title">${esc(e.title)}</div></div></div><div class="ec-desc">${esc(e.description.substring(0, 100))}...</div><div class="ec-positions">${e.posList.slice(0, 3).map((p) => `<span class="ec-pos-tag">${esc(p)}</span>`).join('')}${e.posList.length > 3 ? `<span class="ec-pos-tag">+${e.posList.length - 3}</span>` : ''}</div><div class="ec-meta"><span><i data-lucide="calendar" style="width:13px;height:13px;display:inline;vertical-align:-2px"></i> Ends: ${esc(formatDateTime(e.endDate))}</span><span>${Number(e.candidates)} candidates</span></div>${e.status === 'active' ? `<div class="ec-progress"><div class="ec-progress-bar" style="width:${Number(e.progress)}%"></div></div><div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem">${Number(e.progress)}% voted</div>` : ''}<div class="ec-footer"><span class="text-sm text-muted">${Number(e.votes).toLocaleString()} votes</span>${e.status === 'active' ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();handleElectionAction(${Number(e.id)})">Vote Now <i data-lucide="arrow-right" style="width:14px;height:14px"></i></button>` : e.status === 'closed' || e.status === 'published' ? '<button class="btn btn-outline btn-sm" onclick="event.stopPropagation();navigateTo(\'results-public\')">View Results</button>' : '<button class="btn btn-outline btn-sm" onclick="event.stopPropagation()">View Details</button>'}</div></div>`).join('');
+  setTimeout(() => lucide.createIcons(), 50);
+}
+function filterElections(f, btn) {
+  if (btn) {
+    btn.parentElement.querySelectorAll('.btn').forEach((b) => { b.className = 'btn btn-outline btn-sm'; });
+    btn.className = 'btn btn-primary btn-sm';
+  }
+  renderElectionCards($('#allElections'), f === 'all' ? elections : elections.filter((e) => e.status === f));
+}
+function animateCounters() {
+  $$('.stat-num[data-count]').forEach((el) => {
+    const t = parseInt(el.dataset.count, 10);
+    let c = 0;
+    const s = Math.max(1, Math.ceil(t / 60));
+    const i = setInterval(() => {
+      c += s;
+      if (c >= t) { c = t; clearInterval(i); }
+      el.textContent = c.toLocaleString() + (t > 100 ? '+' : '');
+    }, 25);
+  });
+}
+
+/* ===== ELECTION DETAIL & VOTING (Wired to DB in Phases 4-5) ===== */
+function openElectionDetail(id) { currentElectionId = id; navigateTo('election-detail'); }
+function renderElectionDetail() {
+  const e = elections.find((el) => el.id === currentElectionId);
+  if (!e) return;
+  updateCandidateCounts();
+  const cands = candidates.filter((c) => c.electionId === e.id);
+  const posCounts = {};
+  cands.forEach((c) => { posCounts[c.position] = (posCounts[c.position] || 0) + 1; });
+  $('#electionDetailContent').innerHTML = `<div class="ed-header"><div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;flex-wrap:wrap">${getStatusBadge(e.status)}<span class="text-sm text-muted"><i data-lucide="calendar" style="width:13px;height:13px;display:inline;vertical-align:-2px"></i> Ends: ${esc(formatDateTime(e.endDate))}</span></div><h1>${esc(e.title)}</h1><p style="color:var(--text-secondary);margin-top:0.5rem;max-width:640px">${esc(e.description)}</p></div><div class="ed-stats"><div class="glass ed-stat"><div class="ed-num">${Number(e.eligible).toLocaleString()}</div><div class="ed-label">Eligible Voters</div></div><div class="glass ed-stat"><div class="ed-num">${cands.length}</div><div class="ed-label">Candidates</div></div><div class="glass ed-stat"><div class="ed-num">${e.posList.length}</div><div class="ed-label">Positions</div></div><div class="glass ed-stat"><div class="ed-num">${Number(e.votes).toLocaleString()}</div><div class="ed-label">Votes Cast</div></div></div><h2 style="font-size:1.125rem;margin-bottom:1rem">Election Positions</h2><div class="positions-grid">${e.posList.map((pos, idx) => { const cnt = posCounts[pos] || 0; return `<div class="glass-solid pos-card" onclick="startVoting(${Number(e.id)},${idx})"><div class="pc-icon"><i data-lucide="user" style="width:20px;height:20px"></i></div><div><h3>${esc(pos)}</h3><p>${cnt} candidate${cnt !== 1 ? 's' : ''}</p></div><i data-lucide="chevron-right" class="pc-chevron"></i></div>`; }).join('')}</div>`;
+  setTimeout(() => lucide.createIcons(), 50);
+}
+
+function handleElectionAction(id) {
+  if (!state.isLoggedIn) { navigateTo('login'); return; }
+  if (state.votedElections.has(id)) { showToast('You have already voted in this election.', 'error'); return; }
+  startVoting(id);
+}
+function startVotingForPosition(eid, pos) {
+  if (!state.isLoggedIn) { navigateTo('login'); return; }
+  if (state.votedElections.has(eid)) { showToast('Already voted.', 'error'); return; }
+  const e = elections.find((el) => el.id === eid);
+  startVoting(eid, e ? Math.max(0, e.posList.indexOf(pos)) : 0);
+}
+function startVoting(eid, step) {
+  if (!state.isLoggedIn) { navigateTo('login'); return; }
+  state.voting = { electionId: eid, selections: {}, currentStep: step || 0, submitted: false };
+  navigateTo('voting');
+}
+function renderVotingStep() {
+  const e = elections.find((el) => el.id === state.voting.electionId);
+  if (!e) return;
+  const cands = candidates.filter((c) => c.electionId === e.id);
+  const currentPos = e.posList[state.voting.currentStep];
+  const posCands = cands.filter((c) => c.position === currentPos);
+  const total = e.posList.length;
+  const current = state.voting.currentStep + 1;
+  $('#votingTitle').textContent = e.title;
+  let sh = '';
+  for (let i = 0; i < total; i++) {
+    const p = e.posList[i];
+    const cl = i < state.voting.currentStep ? 'done' : i === state.voting.currentStep ? 'active' : '';
+    sh += `<div class="v-step ${cl}">${i < state.voting.currentStep ? '<i data-lucide="check" style="width:14px;height:14px"></i>' : i + 1} <span class="hidden-mobile">${esc(p)}</span></div>`;
+    if (i < total - 1) {
+      const lc = i < state.voting.currentStep ? 'done' : i === state.voting.currentStep ? 'active' : '';
+      sh += `<div class="v-step-line ${lc}"></div>`;
+    }
+  }
+  $('#votingSteps').innerHTML = sh;
+  const selId = state.voting.selections[currentPos];
+  $('#votingContent').innerHTML = `<div class="v-position-header"><h2>${esc(currentPos)}</h2><span class="v-instruction">Select one candidate</span></div><div class="v-progress">${current} of ${total} positions</div><div class="candidates-list">${posCands.map((c) => `<div class="candidate-vote-card ${selId === c.id ? 'selected' : ''}" onclick="selectCandidateByStep(${state.voting.currentStep},${Number(c.id)})" role="radio" aria-checked="${selId === c.id}" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCandidateByStep(${state.voting.currentStep},${Number(c.id)})}"><div class="cvc-radio"></div><div class="cvc-content"><img src="${candPhotoUrl(c, 112)}" alt="${esc(c.name)}" class="cvc-photo"><div class="cvc-info"><h3>${esc(c.name)}</h3><div class="cvc-meta">${esc(c.dept)} &bull; ${esc(c.year)}</div><div class="cvc-desc">${esc(c.desc)}</div></div></div></div>`).join('')}</div>`;
+  $('#votingProgress').textContent = `Position ${current} of ${total}`;
+  $('#votingPrevBtn').style.visibility = state.voting.currentStep === 0 ? 'hidden' : 'visible';
+  const isLast = state.voting.currentStep === total - 1;
+  $('#votingNextBtn').innerHTML = isLast ? 'Review Vote <i data-lucide="check-circle" style="width:16px;height:16px"></i>' : 'Continue <i data-lucide="arrow-right" style="width:16px;height:16px"></i>';
+  setTimeout(() => lucide.createIcons(), 50);
+}
+function selectCandidateByStep(stepIndex, cid) {
+  const e = elections.find((el) => el.id === state.voting.electionId);
+  if (!e) return;
+  const pos = e.posList[stepIndex];
+  if (pos) state.voting.selections[pos] = cid;
+  renderVotingStep();
+}
+function selectCandidate(pos, cid) { state.voting.selections[pos] = cid; renderVotingStep(); }
+function nextVotingStep() {
+  const e = elections.find((el) => el.id === state.voting.electionId);
+  if (!e) return;
+  if (!state.voting.selections[e.posList[state.voting.currentStep]]) {
+    showToast('Please select a candidate.', 'error');
+    return;
+  }
+  if (state.voting.currentStep < e.posList.length - 1) {
+    state.voting.currentStep++;
+    renderVotingStep();
+    window.scrollTo(0, 0);
+  } else {
+    navigateTo('vote-review');
+  }
+}
+function prevVotingStep() {
+  if (state.voting.currentStep > 0) {
+    state.voting.currentStep--;
+    renderVotingStep();
+    window.scrollTo(0, 0);
+  }
+}
+
+function renderVoteReview() {
+  const e = elections.find((el) => el.id === state.voting.electionId);
+  if (!e) return;
+  const cands = candidates.filter((c) => c.electionId === e.id);
+  let items = '';
+  e.posList.forEach((pos) => {
+    const cid = state.voting.selections[pos];
+    const c = cands.find((x) => x.id === cid);
+    if (c) items += `<div class="review-item"><div class="ri-pos">${esc(pos)}</div><div class="ri-candidate"><img src="${candPhotoUrl(c, 72)}" alt="${esc(c.name)}" class="ri-photo"><div><div class="ri-name">${esc(c.name)}</div><div class="text-sm text-muted">${esc(c.dept)}</div></div></div></div>`;
+  });
+  $('#reviewContent').innerHTML = `<h2>Review Your Vote</h2><p class="review-sub">Please verify your selections before submitting.</p>${items}<div class="review-warning"><i data-lucide="alert-triangle" style="width:20px;height:20px;flex-shrink:0"></i>Once your vote is submitted, it cannot be changed.</div>`;
+  setTimeout(() => lucide.createIcons(), 50);
+}
+
+function submitVote() {
+  closeModal('modalVoteConfirm');
+  const e = elections.find((el) => el.id === state.voting.electionId);
+  state.voting.submitted = true;
+  state.votedElections.add(state.voting.electionId);
+  state.myVotes[state.voting.electionId] = { ...state.voting.selections };
+  navigateTo('vote-success');
+  if (e) showToast(`Vote submitted for ${e.title}.`, 'success');
+}
+function renderVoteSuccess() {
+  const e = elections.find((el) => el.id === state.voting.electionId);
+  const now = new Date();
+  const rows = `<div class="sd-row"><span class="sd-label">Election</span><span class="sd-value">${esc(e ? e.title : '—')}</span></div><div class="sd-row"><span class="sd-label">Status</span><span class="sd-value" style="color:var(--success)">Vote Submitted</span></div><div class="sd-row"><span class="sd-label">Timestamp</span><span class="sd-value">${esc(now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))}, ${esc(now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}</span></div><div class="sd-row"><span class="sd-label">Reference</span><span class="sd-value">VOT-${Date.now().toString(36).toUpperCase()}</span></div>`;
+  $('#successDetails').innerHTML = rows;
+  setTimeout(() => lucide.createIcons(), 50);
+}
+
+/* ===== STUDENT DASHBOARD & PROFILE ===== */
+function renderDashboard() {
+  const fullName = (state.user && state.user.full_name) || 'Student';
+  const g = $('#dashGreeting');
+  if (g) g.textContent = `${timeGreeting()}, ${fullName}!`;
+  $('#dashVotesCast').textContent = state.votedElections.size;
+  updateCandidateCounts();
+  let html = '';
+  elections.forEach((e) => {
+    const v = state.votedElections.has(e.id);
+    const cv = e.status === 'active' && !v;
+    html += `<div class="glass election-card"><div class="ec-header"><div class="ec-icon"><i data-lucide="vote" style="width:22px;height:22px"></i></div><div style="flex:1"><div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem">${getStatusBadge(e.status)}</div><div class="ec-title">${esc(e.title)}</div></div></div><div class="ec-meta"><span>${e.posList.length} positions</span><span>${e.candidates} candidates</span></div>${e.status === 'active' ? `<div class="ec-progress" style="margin-top:0.5rem"><div class="ec-progress-bar" style="width:${Number(e.progress)}%"></div></div>` : ''}<div class="ec-footer"><span class="text-sm" style="font-weight:${v ? '600' : '400'};color:${v ? 'var(--success)' : 'var(--text-muted)'}">${v ? 'VOTE SUBMITTED ✓' : 'NOT VOTED'}</span>${cv ? `<button class="btn btn-primary btn-sm" onclick="startVoting(${Number(e.id)})">Cast Your Vote <i data-lucide="arrow-right" style="width:14px;height:14px"></i></button>` : v ? `<button class="btn btn-outline btn-sm" onclick="openElectionDetail(${Number(e.id)})">View Election</button>` : e.status === 'closed' || e.status === 'published' ? '<button class="btn btn-outline btn-sm" onclick="navigateTo(\'results-public\')">View Results</button>' : `<button class="btn btn-outline btn-sm" onclick="openElectionDetail(${Number(e.id)})">View Details</button>`}</div></div>`;
+  });
+  $('#dashElections').innerHTML = html;
+  renderVoteHistory($('#voteHistory'));
+  setTimeout(() => lucide.createIcons(), 50);
+}
+
+function renderVoteHistory(container) {
+  if (!state.votedElections.size) {
+    container.innerHTML = '<div class="glass-solid" style="padding:2rem;text-align:center"><p class="text-muted">No voting history yet.</p></div>';
+    return;
+  }
+  let html = '';
+  state.votedElections.forEach((eid) => {
+    const e = elections.find((el) => el.id === eid);
+    if (!e) return;
+    html += `<div class="glass-solid vote-history-card"><div class="vh-header"><div><h4 style="font-size:0.9375rem">${esc(e.title)}</h4><span class="text-sm text-muted">Participation recorded (ballot choices remain secret)</span></div><span class="badge badge-success">Voted</span></div></div>`;
+  });
+  container.innerHTML = html;
+  setTimeout(() => lucide.createIcons(), 50);
+}
+
+function renderProfile() {
+  const name = (state.user && state.user.full_name) || 'Student';
+  const studentId = (state.user && state.user.student_id) || '—';
+  const dept = (state.roster && state.roster.department) || '—';
+  const year = (state.roster && state.roster.year) || '—';
+  if ($('#profileName')) $('#profileName').textContent = name;
+  if ($('#profileSubtitle')) $('#profileSubtitle').textContent = `${dept} • ${year}`;
+  if ($('#profileStudentId')) $('#profileStudentId').textContent = studentId;
+  if ($('#profileDept')) $('#profileDept').textContent = dept;
+  if ($('#profileYear')) $('#profileYear').textContent = year;
+  if ($('#profileStatusBadge')) $('#profileStatusBadge').textContent = state.roster && state.roster.active ? 'Active' : 'Inactive';
+  renderVoteHistory($('#profileVoteHistory'));
+  const img = $('#profilePhotoImg');
+  if (img) img.src = state.profilePhoto;
+  setTimeout(() => lucide.createIcons(), 50);
+}
+
+function handleProfilePhotoUpload(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { showToast('Please choose an image file.', 'error'); return; }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    state.profilePhoto = e.target.result;
+    const img = $('#profilePhotoImg');
+    if (img) img.src = state.profilePhoto;
+    updateNavbarForLogin();
+    showToast('Profile photo preview updated.', 'success');
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleAdminProfilePhotoUpload(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { showToast('Please choose an image file.', 'error'); return; }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    state.adminProfilePhoto = e.target.result;
+    const topImg = $('#adminTopProfileImg');
+    const profileImg = $('#adminProfileImg');
+    if (topImg) topImg.src = state.adminProfilePhoto;
+    if (profileImg) profileImg.src = state.adminProfilePhoto;
+    showToast('Admin profile photo preview updated.', 'success');
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ===== RESULTS & CHARTS ===== */
+function renderPublicResults() { renderResultsTo($('#publicResultsContent')); }
+function renderResultsPage() { renderResultsTo($('#resultsContent')); setTimeout(() => renderResultsCharts(), 100); }
+function renderResultsTo(container) {
+  if (!state.resultsPublished) {
+    container.innerHTML = '<div class="glass-solid" style="padding:3rem 2rem;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:var(--warning-bg);color:var(--warning);display:flex;align-items:center;justify-content:center;margin:0 auto 1.25rem"><i data-lucide="clock" style="width:28px;height:28px"></i></div><h3 style="margin-bottom:0.5rem">Results Not Yet Published</h3><p class="text-muted" style="max-width:420px;margin:0 auto">The Election Administration has not published results for this election yet. Check back once counting and verification are complete.</p></div>';
+    setTimeout(() => lucide.createIcons(), 50);
+    return;
+  }
+  const e = elections.find((el) => el.id === 1);
+  if (!e) return;
+  let html = `<div class="results-summary"><div class="glass ed-stat"><div class="ed-num">${Number(e.eligible).toLocaleString()}</div><div class="ed-label">Total Eligible</div></div><div class="glass ed-stat"><div class="ed-num">${Number(e.votes).toLocaleString()}</div><div class="ed-label">Votes Cast</div></div><div class="glass ed-stat"><div class="ed-num" style="color:var(--success)">${Number(e.progress)}%</div><div class="ed-label">Turnout</div></div><div class="glass ed-stat"><div class="ed-num">${e.posList.length}</div><div class="ed-label">Positions</div></div></div>`;
+  Object.keys(resultData).forEach((pos) => {
+    const sorted = [...resultData[pos]].sort((a, b) => b.votes - a.votes);
+    html += `<div class="result-position"><h3>${esc(pos)}</h3>`;
+    sorted.forEach((c, i) => {
+      const rc = i === 0 ? 'winner-1' : i === 1 ? 'winner-2' : i === 2 ? 'winner-3' : '';
+      html += `<div class="result-candidate ${rc}">${i === 0 ? '<div class="winner-badge"><i data-lucide="trophy" style="width:12px;height:12px"></i> WINNER</div>' : ''}<div class="rc-rank">${i + 1}</div><img src="https://picsum.photos/seed/${esc(c.photo)}/88/88" alt="${esc(c.name)}" class="rc-photo"><div class="rc-info"><div class="rc-name">${esc(c.name)}</div><div class="rc-dept">${esc(c.dept)}</div><div class="rc-bar"><div class="rc-bar-fill" style="width:0%" data-width="${Number(c.pct)}%"></div></div></div><div><div class="rc-votes">${Number(c.votes).toLocaleString()}</div><div class="rc-pct">${Number(c.pct)}%</div></div></div>`;
+    });
+    html += '</div>';
+  });
+  container.innerHTML = html;
+  setTimeout(() => { lucide.createIcons(); $$('.rc-bar-fill').forEach((b) => { setTimeout(() => { b.style.width = b.dataset.width; }, 200); }); }, 50);
+}
+function renderResultsCharts() {
+  const tc = '#64748B'; const gc = 'rgba(148,163,184,0.2)';
+  const d = document.getElementById('chartDept');
+  if (d) { if (state.charts.dept) state.charts.dept.destroy(); state.charts.dept = new Chart(d, { type: 'bar', data: { labels: ['Computer Sci', 'Electronics', 'Mechanical', 'Civil', 'Electrical', 'IT'], datasets: [{ label: 'Turnout %', data: [89, 82, 76, 78, 80, 85], backgroundColor: 'rgba(15, 122, 85,0.7)', borderRadius: 6, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 }, callback: (v) => v + '%' }, grid: { color: gc }, max: 100 } } } }); }
+  const n = document.getElementById('chartDonut');
+  if (n) { if (state.charts.donut) state.charts.donut.destroy(); state.charts.donut = new Chart(n, { type: 'doughnut', data: { labels: ['Voted', 'Not Voted'], datasets: [{ data: [2840, 660], backgroundColor: ['rgba(16,185,129,0.8)', 'rgba(148,163,184,0.3)'], borderWidth: 0, cutout: '72%' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: tc, padding: 16, font: { size: 12 } } } } } }); }
+}
+function initAdminCharts() {
+  const tc = '#64748B'; const gc = 'rgba(148,163,184,0.2)';
+  const l = document.getElementById('adminChartLine');
+  if (l) { if (state.charts.line) state.charts.line.destroy(); state.charts.line = new Chart(l, { type: 'line', data: { labels: ['9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM'], datasets: [{ label: 'Votes', data: [120, 380, 620, 890, 1150, 1480, 1920, 2380, 2840], borderColor: '#0B6B49', backgroundColor: 'rgba(15, 122, 85,0.08)', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#0B6B49', borderWidth: 2 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 } }, grid: { color: gc } } } } }); }
+  const b = document.getElementById('adminChartBar');
+  if (b) { if (state.charts.bar) state.charts.bar.destroy(); state.charts.bar = new Chart(b, { type: 'bar', data: { labels: ['CS', 'EC', 'ME', 'CE', 'EE', 'IT'], datasets: [{ label: 'Turnout %', data: [89, 82, 76, 78, 80, 85], backgroundColor: ['rgba(15, 122, 85,0.7)', 'rgba(26, 163, 122,0.7)', 'rgba(16,185,129,0.7)', 'rgba(245,158,11,0.7)', 'rgba(124,58,237,0.7)', 'rgba(239,68,68,0.7)'], borderRadius: 6, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 }, callback: (v) => v + '%' }, grid: { color: gc }, max: 100 } } } }); }
+}
+
+/* ===== ADMIN TABLES & ACTIONS (Wired to DB in Phases 6-8) ===== */
+function renderAdminElectionsTable() {
+  const q = ($('#electionSearch') ? $('#electionSearch').value : '').toLowerCase();
+  const filtered = elections.filter((e) => !q || e.title.toLowerCase().includes(q));
+  updateCandidateCounts();
+  $('#adminElectionsTable').innerHTML = filtered.map((e) => `<tr><td class="font-medium td-primary" data-label="Election">${esc(e.title)}</td><td data-label="Status">${getStatusBadge(e.status)}</td><td class="text-sm" data-label="Start">${esc(formatDateTime(e.startDate))}</td><td class="text-sm" data-label="End">${esc(formatDateTime(e.endDate))}</td><td data-label="Candidates">${Number(e.candidates)}</td><td data-label="Votes">${Number(e.votes).toLocaleString()}</td><td data-label="Actions"><div class="table-actions"><button onclick="openElectionDetail(${Number(e.id)})" title="View"><i data-lucide="eye" style="width:14px;height:14px"></i></button><button onclick="showToast('Edit form wired in Phase 6.','info')" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteElectionModal(${Number(e.id)})" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
+  setTimeout(() => lucide.createIcons(), 50);
+}
+function openCreateElectionModal() {
+  $('#elName').value = ''; $('#elDesc').value = ''; $$('.el-pos-cb').forEach((cb) => { cb.checked = false; }); $('#elStart').value = ''; $('#elEnd').value = '';
+  $('#elType').value = state.electionDefaults.type;
+  openModal('modalCreateElection');
+}
+function createElection(ev) {
+  ev.preventDefault();
+  const name = $('#elName').value.trim();
+  if (!name) { showToast('Enter election name.', 'error'); return; }
+  const positions = Array.from($$('.el-pos-cb')).filter((cb) => cb.checked).map((cb) => cb.value);
+  if (!positions.length) { showToast('Select at least one position.', 'error'); return; }
+  const startVal = $('#elStart').value; let endDate = $('#elEnd').value;
+  if (!endDate && startVal) { const d = new Date(startVal); d.setDate(d.getDate() + state.electionDefaults.durationDays); endDate = d.toISOString().slice(0, 16); }
+  if (startVal && endDate && new Date(endDate) <= new Date(startVal)) { showToast('End date & time must be after the start.', 'error'); return; }
+  elections.push({ id: nextElectionId++, title: name, status: 'upcoming', description: $('#elDesc').value.trim(), startDate: startVal || 'TBD', endDate: endDate || 'TBD', candidates: 0, votes: 0, eligible: 0, progress: 0, posList: positions });
+  closeModal('modalCreateElection'); showToast(`Election "${name}" created.`, 'success'); renderAdminElectionsTable();
+}
+function openDeleteElectionModal(id) {
+  const e = elections.find((el) => el.id === id);
+  $('#deleteElectionId').value = id;
+  $('#deleteElectionTitle').textContent = `Delete "${e ? e.title : 'Election'}"?`;
+  openModal('modalDeleteElection');
+}
+function confirmDeleteElection() {
+  const id = parseInt($('#deleteElectionId').value, 10);
+  elections = elections.filter((e) => e.id !== id);
+  candidates = candidates.filter((c) => c.electionId !== id);
+  closeModal('modalDeleteElection'); showToast('Election deleted.', 'success'); renderAdminElectionsTable();
+}
+function renderAdminCandidatesTable() {
+  const q = ($('#candidateSearch') ? $('#candidateSearch').value : '').toLowerCase();
+  const filtered = candidates.filter((c) => !q || c.name.toLowerCase().includes(q) || c.dept.toLowerCase().includes(q) || c.position.toLowerCase().includes(q));
+  $('#adminCandidatesTable').innerHTML = filtered.map((c) => `<tr><td class="td-primary" data-label="Candidate"><div style="display:flex;align-items:center;gap:0.5rem"><img src="${candPhotoUrl(c, 64)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover"><span class="font-medium">${esc(c.name)}</span></div></td><td data-label="Position">${esc(c.position)}</td><td data-label="Department">${esc(c.dept)}</td><td class="text-sm" data-label="Year">${esc(c.year)}</td><td data-label="Status"><span class="badge badge-success">Approved</span></td><td data-label="Actions"><div class="table-actions"><button onclick="editCandidate(${Number(c.id)})" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteCandidateModal(${Number(c.id)})" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
+  setTimeout(() => lucide.createIcons(), 50);
+}
+function openCandidateModal(editId) {
+  candPendingPhoto = null;
+  const sel = $('#candElection');
+  sel.innerHTML = '<option value="">Select</option>' + elections.map((e) => `<option value="${Number(e.id)}">${esc(e.title)}</option>`).join('');
+  sel.onchange = () => { const eid = parseInt(sel.value, 10); const el = elections.find((e) => e.id === eid); $('#candPosition').innerHTML = '<option value="">Select</option>' + (el ? el.posList.map((p) => `<option>${esc(p)}</option>`).join('') : ''); };
+  if (editId) { const c = candidates.find((x) => x.id === editId); if (!c) return; $('#candidateModalTitle').textContent = 'Edit Candidate'; $('#candidateModalSub').textContent = 'Update candidate details.'; $('#candEditId').value = editId; $('#candName').value = c.name; $('#candDept').value = c.dept; $('#candYear').value = c.year; $('#candDesc').value = c.desc; $('#candPhotoPreview').src = candPhotoUrl(c, 96); sel.value = c.electionId; sel.onchange(); $('#candPosition').value = c.position; }
+  else { $('#candidateModalTitle').textContent = 'Add Candidate'; $('#candidateModalSub').textContent = 'Fill in the candidate details below.'; $('#candEditId').value = ''; $('#candName').value = ''; $('#candDept').value = ''; $('#candYear').value = ''; $('#candDesc').value = ''; $('#candPhotoPreview').src = 'https://picsum.photos/seed/newcand/96/96'; $('#candPosition').innerHTML = '<option value="">Select election first</option>'; }
+  openModal('modalCandidate');
+}
+function handleCandidatePhotoUpload(ev) {
+  const file = ev.target.files && ev.target.files[0]; if (!file) return;
+  if (!file.type.startsWith('image/')) { showToast('Please choose an image file.', 'error'); return; }
+  const reader = new FileReader();
+  reader.onload = (e) => { candPendingPhoto = e.target.result; $('#candPhotoPreview').src = candPendingPhoto; };
+  reader.readAsDataURL(file);
+}
+function editCandidate(id) { openCandidateModal(id); }
+function saveCandidate(ev) {
+  ev.preventDefault(); const editId = $('#candEditId').value;
+  const data = { name: $('#candName').value.trim(), dept: $('#candDept').value, year: $('#candYear').value, position: $('#candPosition').value, electionId: parseInt($('#candElection').value, 10), desc: $('#candDesc').value.trim() };
+  if (!data.name || !data.dept || !data.year || !data.position || !data.electionId) { showToast('Fill all required fields.', 'error'); return; }
+  if (editId) { const c = candidates.find((x) => x.id === parseInt(editId, 10)); if (c) { Object.assign(c, data); if (candPendingPhoto) c.photoData = candPendingPhoto; } showToast('Candidate updated.', 'success'); }
+  else { data.id = nextCandId++; data.photo = 'cand' + data.id; if (candPendingPhoto) data.photoData = candPendingPhoto; candidates.push(data); showToast('Candidate added.', 'success'); }
+  closeModal('modalCandidate'); renderAdminCandidatesTable();
+}
+function openDeleteCandidateModal(id) { $('#deleteCandId').value = id; openModal('modalDelete'); }
+function confirmDeleteCandidate() { const id = parseInt($('#deleteCandId').value, 10); const c = candidates.find((x) => x.id === id); candidates = candidates.filter((x) => x.id !== id); closeModal('modalDelete'); showToast(`Candidate ${c ? c.name : ''} deleted.`, 'success'); renderAdminCandidatesTable(); }
+function renderAdminStudentsTable() {
+  const q = ($('#studentSearch') ? $('#studentSearch').value : '').toLowerCase();
+  const fDept = $('#filterDept') ? $('#filterDept').value : '';
+  const fYear = $('#filterYear') ? $('#filterYear').value : '';
+  const fVoted = $('#filterVoted') ? $('#filterVoted').value : '';
+  const fEligible = $('#filterEligible') ? $('#filterEligible').value : '';
+  const filtered = students.filter((s) => {
+    if (q && !s.name.toLowerCase().includes(q) && !s.id.toLowerCase().includes(q)) return false;
+    if (fDept && s.dept !== fDept) return false;
+    if (fYear && s.year !== fYear) return false;
+    if (fVoted === 'voted' && !s.voted) return false;
+    if (fVoted === 'not-voted' && s.voted) return false;
+    if (fEligible === 'yes' && !s.eligible) return false;
+    if (fEligible === 'no' && s.eligible) return false;
+    return true;
+  });
+  $('#adminStudentsTable').innerHTML = filtered.map((s) => `<tr><td class="font-medium td-sub">${esc(s.id)}</td><td class="td-primary" data-label="Name">${esc(s.name)}</td><td data-label="Department">${esc(s.dept)}</td><td data-label="Year">${esc(s.year)}</td><td data-label="Eligible">${s.eligible ? '<span class="badge badge-success">Yes</span>' : '<span class="badge badge-danger">No</span>'}</td><td data-label="Voting Status">${s.voted ? '<span class="badge badge-success">Voted</span>' : '<span class="badge badge-neutral">Not Voted</span>'}</td><td data-label="Ballot Secrecy"><span class="text-muted text-sm">Protected</span></td></tr>`).join('');
+  setTimeout(() => lucide.createIcons(), 50);
+}
+function renderAdminResultsTable() {
+  let rows = '';
+  Object.keys(resultData).forEach((pos) => { const sorted = [...resultData[pos]].sort((a, b) => b.votes - a.votes); const total = sorted.reduce((s, c) => s + c.votes, 0); const getPlace = (i) => sorted[i] ? `${esc(sorted[i].name)} (${Number(sorted[i].pct)}%)` : '—'; rows += `<tr><td class="font-medium td-primary" data-label="Position">${esc(pos)}</td><td data-label="Total Votes">${total.toLocaleString()}</td><td data-label="1st Place"><span class="badge badge-success">${getPlace(0)}</span></td><td data-label="2nd Place">${getPlace(1)}</td><td data-label="3rd Place">${getPlace(2)}</td><td data-label="Turnout">81.1%</td><td data-label="Status"><span class="badge ${state.resultsPublished ? 'badge-success' : 'badge-warning'}">${state.resultsPublished ? 'Published' : 'Unpublished'}</span></td></tr>`; });
+  $('#adminResultsTable').innerHTML = rows;
+  const btn = $('#publishResultsBtn');
+  if (btn) { btn.innerHTML = state.resultsPublished ? '<i data-lucide="check-circle" style="width:16px;height:16px"></i> Results Published' : '<i data-lucide="globe" style="width:16px;height:16px"></i> Publish Results'; btn.disabled = state.resultsPublished; btn.style.opacity = state.resultsPublished ? '0.6' : '1'; }
+  setTimeout(() => lucide.createIcons(), 50);
+}
+function publishResultsAction() { if (state.resultsPublished) return; state.resultsPublished = true; showToast('Results published!', 'success'); renderAdminResultsTable(); }
+function renderAuditLogs() {
+  $('#auditLogsTable').innerHTML = auditLogs.map((l) => `<tr><td class="text-sm td-primary" data-label="Timestamp">${esc(l.time)}</td><td class="font-medium" data-label="Administrator">${esc(l.admin)}</td><td data-label="Action">${esc(l.action)}</td><td data-label="Module">${esc(l.module)}</td><td data-label="Status"><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${esc(l.status.toUpperCase())}</span></td></tr>`).join('');
+  setTimeout(() => lucide.createIcons(), 50);
+}
+function saveAdminProfile(ev) {
+  ev.preventDefault(); const name = $('#adminProfileName').value.trim(); if (!name) { showToast('Name is required.', 'error'); return; }
+  $('#profileDisplayName').textContent = name; $('#adminTopName').textContent = name; showToast('Profile updated.', 'success');
+}
+async function submitChangePassword(ev) {
+  ev.preventDefault();
+  const cur = $('#pwCurrent').value; const nw = $('#pwNew').value; const cf = $('#pwConfirm').value;
+  if (!cur || !nw || !cf) { showToast('Fill in all password fields.', 'error'); return; }
+  if (nw.length < 8) { showToast('New password must be at least 8 characters.', 'error'); return; }
+  if (nw !== cf) { showToast('New passwords do not match.', 'error'); return; }
+  const btn = ev.target.querySelector('button[type="submit"]');
+  setButtonLoading(btn, true, 'Updating...');
+  try {
+    await window.dvApi.updateMyPassword(nw);
+    closeModal('modalChangePassword');
+    $('#pwCurrent').value = ''; $('#pwNew').value = ''; $('#pwConfirm').value = '';
+    showToast('Password updated successfully.', 'success');
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to update password.'), 'error');
+  } finally {
+    setButtonLoading(btn, false);
+  }
+}
+function saveElectionDefaults(ev) { ev.preventDefault(); state.electionDefaults.type = $('#defElType').value; state.electionDefaults.durationDays = parseInt($('#defElDuration').value, 10) || 7; closeModal('modalElectionDefaults'); showToast('Election defaults saved.', 'success'); }
+function saveNotificationPrefs(ev) { ev.preventDefault(); state.notifPrefs.email = $('#notifyEmail').checked; state.notifPrefs.inApp = $('#notifyInApp').checked; state.notifPrefs.resultsReady = $('#notifyResults').checked; closeModal('modalNotifications'); showToast('Notification preferences saved.', 'success'); }
+function runBackup() { showToast('Database backups are managed securely inside Supabase Dashboard.', 'info'); }
+
+/* ===== MODALS & SHEETS ===== */
+function syncBodyLock() { document.body.classList.toggle('modal-open', $$('.modal-overlay.open').length > 0); }
+function openModal(id) { const m = $(`#${id}`); if (!m) return; m.classList.add('open'); syncBodyLock(); const sheet = m.querySelector('.modal'); if (sheet) { sheet.style.transform = ''; sheet.style.transition = ''; } }
+function closeModal(id) { const m = $(`#${id}`); if (!m) return; m.classList.remove('open'); syncBodyLock(); }
+document.addEventListener('click', (e) => { if (e.target.classList.contains('modal-overlay') && e.target.classList.contains('open')) closeModal(e.target.id); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $$('.modal-overlay.open').forEach((m) => closeModal(m.id)); });
+
+(function () {
+  let sheet = null, startY = 0, dy = 0, dragging = false;
+  document.addEventListener('touchstart', (e) => { const s = e.target.closest && e.target.closest('.modal-overlay.open .modal'); if (!s || s.classList.contains('center')) return; sheet = s; startY = e.touches[0].clientY; dy = 0; dragging = sheet.scrollTop <= 0; }, { passive: true });
+  document.addEventListener('touchmove', (e) => { if (!sheet) return; dy = e.touches[0].clientY - startY; if (dragging && sheet.scrollTop <= 0 && dy > 0) { sheet.style.transition = 'none'; sheet.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); } }, { passive: false });
+  document.addEventListener('touchend', () => { if (!sheet) return; const s = sheet; sheet = null; s.style.transition = 'transform 0.25s ease'; if (dragging && dy > 90) { s.style.transform = 'translateY(100%)'; setTimeout(() => closeModal(s.closest('.modal-overlay').id), 250); } else { s.style.transform = ''; } });
+})();
+
+window.addEventListener('scroll', () => { const n = $('#navbar'); if (n) n.classList.toggle('scrolled', window.scrollY > 10); });
+window.addEventListener('resize', () => { if (window.innerWidth > 900) setAdminDrawer(false); });
+
+function downloadExcelCsv(filename, rows) {
+  if (!rows.length) { showToast('There is no data to export.', 'error'); return; }
+  const headers = Object.keys(rows[0]);
+  const escapeCell = (value) => { let text = String(value ?? ''); if (/^[\s]*[=+@-]/.test(text)) text = `'${text}`; return `"${text.replace(/"/g, '""')}"`; };
+  const csv = '\uFEFF' + [headers, ...rows.map((row) => headers.map((h) => row[h] ?? ''))].map((row) => row.map(escapeCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a'); link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+  showToast(`${filename} downloaded.`, 'success');
+}
+function exportCandidatesExcel() { downloadExcelCsv('digital-vote-candidates.csv', candidates.map((c) => ({ Name: c.name, Department: c.dept, Year: c.year, Election: elections.find((e) => e.id === c.electionId)?.title || c.electionId, Position: c.position, Description: c.desc || '' }))); }
+function importCandidatesExcel(ev) {
+  const file = ev.target.files && ev.target.files[0]; if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { showToast('File too large (max 2 MB).', 'error'); return; }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      if (!rows.length) { showToast('No data found.', 'error'); return; }
+      let imported = 0;
+      rows.forEach((row) => {
+        const name = row.Name || row.name || row['Full Name'];
+        if (!name) return;
+        const el = elections.find((x) => x.title.toLowerCase() === String(row.Election || '').toLowerCase()) || elections[0];
+        candidates.push({ id: nextCandId++, name: String(name), dept: String(row.Department || 'General'), year: String(row.Year || '3rd Year'), position: String(row.Position || 'Member'), electionId: el ? el.id : 1, desc: String(row.Description || ''), photo: 'imported-' + nextCandId });
+        imported++;
+      });
+      $('#candidateExcelInput').value = ''; renderAdminCandidatesTable(); showToast(`${imported} candidate(s) imported.`, 'success');
+    } catch (err) { console.error(err); showToast('Unable to read Excel file.', 'error'); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+function exportStudentsExcel() { downloadExcelCsv('digital-vote-students.csv', students.map((s) => ({ 'Student ID': s.id, Name: s.name, Department: s.dept, Year: s.year, Eligible: s.eligible ? 'Yes' : 'No', 'Voting Status': s.voted ? 'Voted' : 'Not Voted' }))); }
+function importStudentsExcel() { showToast('Use scripts/import-students.mjs locally to create student Auth accounts safely.', 'info'); }
+
+/* ===== SESSION RESTORE & INIT ===== */
+async function restoreSessionOnLoad() {
+  try {
+    const restored = await window.dvApi.restoreCurrentUser();
+    if (!restored) return;
+    if (restored.profile.role === 'student') {
+      state.isLoggedIn = true;
+      state.isAdmin = false;
+      state.role = 'student';
+      state.user = restored.profile;
+      state.roster = restored.roster;
+      state.profilePhoto = restored.profile.avatar_url || `https://picsum.photos/seed/${encodeURIComponent(restored.profile.student_id)}/120/120`;
+      updateNavbarForLogin();
+    } else if (restored.profile.role === 'admin') {
+      if (restored.requiresMfa) {
+        state.pendingMfa = { profile: restored.profile, factorId: restored.mfa.totpFactors[0].id };
+        navigateTo('admin-login', { silent: true });
+        openModal('modalAdminTotp');
+      } else {
+        state.isAdmin = true;
+        state.isLoggedIn = false;
+        state.role = 'admin';
+        state.user = restored.profile;
+        applyAdminIdentity();
+      }
+    }
+  } catch (err) {
+    console.warn('Session restore failed:', err);
+  }
+}
+
+function renderAdminTables() { renderAdminElectionsTable(); renderAdminCandidatesTable(); renderAdminStudentsTable(); renderAuditLogs(); renderAdminResultsTable(); }
+
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.classList.add('show-tabbar');
+  if (window.lucide) lucide.createIcons();
+  initLanding();
+  renderAdminTables();
+  if (window.dvApi) {
+    window.dvApi.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        resetAuthState();
+        if (STUDENT_PAGES.includes(state.currentPage) || ADMIN_PAGES.includes(state.currentPage)) {
+          navigateTo('landing', { silent: true });
+        }
+      }
+    });
+    await restoreSessionOnLoad();
+  }
+  setInterval(() => {
+    const el = $('#monitorTime');
+    if (el) el.textContent = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }, 1000);
+});
