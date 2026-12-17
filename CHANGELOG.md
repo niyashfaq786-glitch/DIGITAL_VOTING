@@ -16,3 +16,11 @@
 - Added loading, empty, and retryable error states for Landing, Elections (with `Published` filter pill), and Public Results.
 - Added SVG initials fallback (`initialsAvatar()`) for candidates without uploaded photos and full `esc()` escaping on all rendered DB fields.
 
+## Phase 5 - Student Portal & Voting Flow
+- Added `fetchMyEligibility()`, `fetchMyVoterStatuses()`, and `uploadMyAvatar()` (Supabase Storage `avatars` bucket with JPG/PNG/WebP and 2 MB validation + signed URL resolution) in `js/api.js`.
+- Connected `#page-dashboard`, `#page-election-detail`, `#page-voting`, `#page-vote-review`, `#page-vote-success`, `#page-results`, and `#page-profile` to live Supabase data.
+- Implemented the exact SRS voting sequence using `start_voting()` and `submit_ballot()` RPCs keyed by numeric `position_id` / `candidate_id`.
+- Disabled `#confirmSubmitVoteBtn` immediately on first click to block duplicate submits, and removed all stored per-student `myVotes` / post-submission ballot choices so vote history shows participation status only.
+- Removed hardcoded dashboard stat numbers (`2`, `1`, `1`) and all remaining `picsum.photos` placeholder URLs.
+
+

@@ -8,6 +8,17 @@
     return clean.includes('@') ? clean : `${clean}@${domain}`;
   }
 
+  async function resolveAvatarUrl(client, storedValue) {
+    if (!storedValue) return '';
+    if (/^https?:\/\//i.test(storedValue) || /^data:image\//i.test(storedValue)) {
+      return storedValue;
+    }
+    const cleanPath = String(storedValue).split('?')[0].replace(/^avatars\//, '');
+    const { data, error } = await client.storage.from('avatars').createSignedUrl(cleanPath, 3600);
+    if (error || !data || !data.signedUrl) return '';
+    return data.signedUrl;
+  }
+
   async function fetchOwnProfile(client, userId) {
     const { data, error } = await client
       .from('profiles')
@@ -15,6 +26,9 @@
       .eq('id', userId)
       .maybeSingle();
     if (error) throw error;
+    if (data && data.avatar_url) {
+      data.resolved_avatar_url = await resolveAvatarUrl(client, data.avatar_url);
+    }
     return data;
   }
 
@@ -250,6 +264,64 @@
     return data || [];
   }
 
+  async function fetchMyEligibility(studentId) {
+    const client = window.requireSupabaseClient();
+    if (!studentId) return [];
+    const { data, error } = await client
+      .from('election_eligibility')
+      .select('election_id')
+      .eq('student_id', studentId);
+    if (error) throw error;
+    return (data || []).map((r) => Number(r.election_id));
+  }
+
+  async function fetchMyVoterStatuses() {
+    const client = window.requireSupabaseClient();
+    const { data: sessionData } = await client.auth.getSession();
+    const userId = sessionData && sessionData.session ? sessionData.session.user.id : null;
+    if (!userId) return [];
+    const { data, error } = await client
+      .from('voter_status')
+      .select('election_id, state, cancel_reason, updated_at')
+      .eq('user_id', userId);
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function uploadMyAvatar(file) {
+    const client = window.requireSupabaseClient();
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!file || !allowedTypes.includes(file.type)) {
+      throw new Error('Please upload a JPG, PNG, or WebP image.');
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      throw new Error('Image must be 2 MB or smaller.');
+    }
+
+    const { data: sessionData, error: sesErr } = await client.auth.getSession();
+    if (sesErr || !sessionData || !sessionData.session) {
+      throw new Error('Please sign in again before uploading a photo.');
+    }
+    const uid = sessionData.session.user.id;
+    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const objectPath = `${uid}/avatar.${ext}`;
+
+    const { error: uploadErr } = await client.storage
+      .from('avatars')
+      .upload(objectPath, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
+    if (uploadErr) throw uploadErr;
+
+    const storedPath = `${objectPath}?v=${Date.now()}`;
+    const { error: profErr } = await client
+      .from('profiles')
+      .update({ avatar_url: storedPath })
+      .eq('id', uid);
+    if (profErr) throw profErr;
+
+    const signedUrl = await resolveAvatarUrl(client, storedPath);
+    return { storedPath, signedUrl };
+  }
+
   async function startVoting(electionId) {
     const client = window.requireSupabaseClient();
     const { data, error } = await client.rpc('start_voting', { p_election_id: electionId });
@@ -281,6 +353,9 @@
     getElectionStats,
     fetchPublicElectionsData,
     fetchPublishedResults,
+    fetchMyEligibility,
+    fetchMyVoterStatuses,
+    uploadMyAvatar,
     startVoting,
     submitBallot
   };

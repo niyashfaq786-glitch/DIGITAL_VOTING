@@ -19,10 +19,13 @@ let state = {
   roster: null,
   pendingMfa: null,
   pendingTotpEnroll: null,
-  voting: { electionId: null, selections: {}, currentStep: 0, submitted: false },
+  voting: { electionId: null, selections: {}, currentStep: 0, submitted: false, submitting: false, submittedAt: null, receiptRef: '' },
   adminPage: 'dashboard',
+  eligibleElections: new Set(),
+  voterStatuses: {},
   votedElections: new Set(),
-  myVotes: {},
+  studentLoading: false,
+  studentLoaded: false,
   charts: {},
   publicLoading: false,
   publicLoaded: false,
@@ -72,9 +75,11 @@ function resetAuthState() {
   state.roster = null;
   state.pendingMfa = null;
   state.pendingTotpEnroll = null;
-  state.voting = { electionId: null, selections: {}, currentStep: 0, submitted: false };
+  state.voting = { electionId: null, selections: {}, currentStep: 0, submitted: false, submitting: false, submittedAt: null, receiptRef: '' };
+  state.eligibleElections = new Set();
+  state.voterStatuses = {};
   state.votedElections = new Set();
-  state.myVotes = {};
+  state.studentLoaded = false;
   updateNavbarForLogin();
 }
 
@@ -117,13 +122,13 @@ function navigateTo(page, opts) {
   if (page === 'landing') initLanding(true);
   if (page === 'elections') renderAllElectionsPage(true);
   if (page === 'results-public') renderPublicResults(true);
-  if (page === 'results') renderResultsPage();
-  if (page === 'dashboard') renderDashboard();
+  if (page === 'results') renderResultsPage(true);
+  if (page === 'dashboard') renderDashboard(true);
   if (page === 'election-detail') renderElectionDetail();
   if (page === 'voting') renderVotingStep();
   if (page === 'vote-review') renderVoteReview();
   if (page === 'vote-success') renderVoteSuccess();
-  if (page === 'profile') renderProfile();
+  if (page === 'profile') renderProfile(true);
   if (page === 'admin') {
     applyAdminIdentity();
     navigateAdmin(state.adminPage);
@@ -205,9 +210,10 @@ async function handleStudentLogin(ev) {
     state.role = 'student';
     state.user = profile;
     state.roster = roster;
-    state.profilePhoto = profile.avatar_url || initialsAvatar(profile.full_name, '#0F7A55');
+    state.profilePhoto = profile.resolved_avatar_url || initialsAvatar(profile.full_name, '#0F7A55');
     $('#studentPass').value = '';
     updateNavbarForLogin();
+    await loadStudentPortalData(true);
     navigateTo('dashboard');
     showToast(`Welcome back, ${profile.full_name}!`, 'success');
   } catch (err) {
@@ -520,79 +526,209 @@ function animateCounters() {
   });
 }
 
-/* ===== ELECTION DETAIL & VOTING (Wired to DB in Phases 4-5) ===== */
-function openElectionDetail(id) { currentElectionId = id; navigateTo('election-detail'); }
-function renderElectionDetail() {
+/* ===== STUDENT ELIGIBILITY & VOTING FLOW (Phase 5) ===== */
+function isElectionWindowOpen(e) {
+  if (!e || e.status !== 'active') return false;
+  const now = Date.now();
+  const start = Date.parse(e.startDate);
+  const end = Date.parse(e.endDate);
+  if (!isNaN(start) && now < start) return false;
+  if (!isNaN(end) && now > end) return false;
+  return true;
+}
+
+async function loadStudentPortalData(force) {
+  if (!state.isLoggedIn || state.role !== 'student' || !state.user) return;
+  if (state.studentLoading) return;
+  state.studentLoading = true;
+  try {
+    await loadPublicData(Boolean(force));
+    const [eligibleIds, statusRows] = await Promise.all([
+      window.dvApi.fetchMyEligibility(state.user.student_id),
+      window.dvApi.fetchMyVoterStatuses()
+    ]);
+    state.eligibleElections = new Set(eligibleIds);
+    const map = {};
+    const voted = new Set();
+    statusRows.forEach((r) => {
+      const eid = Number(r.election_id);
+      map[eid] = r;
+      if (r.state === 'voted') voted.add(eid);
+    });
+    state.voterStatuses = map;
+    state.votedElections = voted;
+    state.studentLoaded = true;
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to load your election status.'), 'error');
+  } finally {
+    state.studentLoading = false;
+  }
+}
+
+function openElectionDetail(id) {
+  currentElectionId = id;
+  navigateTo('election-detail');
+}
+
+async function renderElectionDetail() {
+  const container = $('#electionDetailContent');
+  if (!container) return;
+  if (!state.publicLoaded) {
+    renderLoadingBox(container, 'Loading election details...');
+    await loadPublicData(true);
+  }
+  if (state.isLoggedIn && state.role === 'student' && !state.studentLoaded) {
+    await loadStudentPortalData(false);
+  }
+
   const e = elections.find((el) => el.id === currentElectionId);
-  if (!e) return;
-  updateCandidateCounts();
+  if (!e) {
+    container.innerHTML = '<div class="glass-solid" style="padding:2rem;text-align:center"><p class="text-muted">Election not found.</p></div>';
+    return;
+  }
+
+  const positions = e.positions && e.positions.length ? e.positions : e.posList.map((title, i) => ({ id: i + 1, title }));
   const cands = candidates.filter((c) => c.electionId === e.id);
   const posCounts = {};
-  cands.forEach((c) => { posCounts[c.position] = (posCounts[c.position] || 0) + 1; });
-  $('#electionDetailContent').innerHTML = `<div class="ed-header"><div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;flex-wrap:wrap">${getStatusBadge(e.status)}<span class="text-sm text-muted"><i data-lucide="calendar" style="width:13px;height:13px;display:inline;vertical-align:-2px"></i> Ends: ${esc(formatDateTime(e.endDate))}</span></div><h1>${esc(e.title)}</h1><p style="color:var(--text-secondary);margin-top:0.5rem;max-width:640px">${esc(e.description)}</p></div><div class="ed-stats"><div class="glass ed-stat"><div class="ed-num">${Number(e.eligible).toLocaleString()}</div><div class="ed-label">Eligible Voters</div></div><div class="glass ed-stat"><div class="ed-num">${cands.length}</div><div class="ed-label">Candidates</div></div><div class="glass ed-stat"><div class="ed-num">${e.posList.length}</div><div class="ed-label">Positions</div></div><div class="glass ed-stat"><div class="ed-num">${Number(e.votes).toLocaleString()}</div><div class="ed-label">Votes Cast</div></div></div><h2 style="font-size:1.125rem;margin-bottom:1rem">Election Positions</h2><div class="positions-grid">${e.posList.map((pos, idx) => { const cnt = posCounts[pos] || 0; return `<div class="glass-solid pos-card" onclick="startVoting(${Number(e.id)},${idx})"><div class="pc-icon"><i data-lucide="user" style="width:20px;height:20px"></i></div><div><h3>${esc(pos)}</h3><p>${cnt} candidate${cnt !== 1 ? 's' : ''}</p></div><i data-lucide="chevron-right" class="pc-chevron"></i></div>`; }).join('')}</div>`;
+  cands.forEach((c) => { posCounts[c.positionId] = (posCounts[c.positionId] || 0) + 1; });
+
+  const vs = state.voterStatuses[e.id];
+  const isEligible = state.isLoggedIn && state.role === 'student' ? state.eligibleElections.has(e.id) : null;
+  const openNow = isElectionWindowOpen(e);
+
+  let ctaHtml = '';
+  if (!state.isLoggedIn) {
+    ctaHtml = e.status === 'active'
+      ? `<button class="btn btn-primary" onclick="navigateTo('login')">Sign in to Vote <i data-lucide="arrow-right" style="width:16px;height:16px"></i></button>`
+      : e.status === 'published'
+        ? `<button class="btn btn-outline" onclick="openPublicResultsForElection(${Number(e.id)})">View Published Results</button>`
+        : '';
+  } else if (vs && vs.state === 'voted') {
+    ctaHtml = '<span class="badge badge-success">Vote Submitted ✓</span>';
+  } else if (vs && vs.state === 'cancelled') {
+    ctaHtml = '<span class="badge badge-danger">Voting Session Cancelled</span>';
+  } else if (isEligible === false) {
+    ctaHtml = '<span class="badge badge-neutral">Not Eligible</span>';
+  } else if (openNow) {
+    ctaHtml = `<button class="btn btn-primary" onclick="handleElectionAction(${Number(e.id)}, 0)">${vs && vs.state === 'voting' ? 'Resume Voting' : 'Start Voting'} <i data-lucide="arrow-right" style="width:16px;height:16px"></i></button>`;
+  } else if (e.status === 'published') {
+    ctaHtml = `<button class="btn btn-outline" onclick="openPublicResultsForElection(${Number(e.id)})">View Published Results</button>`;
+  }
+
+  container.innerHTML = `<div class="ed-header"><div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:0.5rem"><div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">${getStatusBadge(e.status)}<span class="text-sm text-muted"><i data-lucide="calendar" style="width:13px;height:13px;display:inline;vertical-align:-2px"></i> Ends: ${esc(formatDateTime(e.endDate))}</span></div><div>${ctaHtml}</div></div><h1>${esc(e.title)}</h1><p style="color:var(--text-secondary);margin-top:0.5rem;max-width:640px">${esc(e.description)}</p></div><div class="ed-stats"><div class="glass ed-stat"><div class="ed-num">${Number(e.eligible).toLocaleString()}</div><div class="ed-label">Eligible Voters</div></div><div class="glass ed-stat"><div class="ed-num">${cands.length}</div><div class="ed-label">Candidates</div></div><div class="glass ed-stat"><div class="ed-num">${positions.length}</div><div class="ed-label">Positions</div></div><div class="glass ed-stat"><div class="ed-num">${Number(e.votes).toLocaleString()}</div><div class="ed-label">Votes Cast</div></div></div><h2 style="font-size:1.125rem;margin-bottom:1rem">Election Positions</h2><div class="positions-grid">${positions.map((pos, idx) => { const cnt = posCounts[pos.id] || 0; return `<div class="glass-solid pos-card" onclick="handleElectionAction(${Number(e.id)},${idx})"><div class="pc-icon"><i data-lucide="user" style="width:20px;height:20px"></i></div><div><h3>${esc(pos.title)}</h3><p>${cnt} candidate${cnt !== 1 ? 's' : ''}</p></div><i data-lucide="chevron-right" class="pc-chevron"></i></div>`; }).join('')}</div>`;
   setTimeout(() => lucide.createIcons(), 50);
 }
 
-function handleElectionAction(id) {
-  if (!state.isLoggedIn) { navigateTo('login'); return; }
-  if (state.votedElections.has(id)) { showToast('You have already voted in this election.', 'error'); return; }
-  startVoting(id);
+async function handleElectionAction(id, step) {
+  if (!state.isLoggedIn || state.role !== 'student') {
+    navigateTo('login');
+    return;
+  }
+  await startVoting(id, step || 0);
 }
-function startVotingForPosition(eid, pos) {
-  if (!state.isLoggedIn) { navigateTo('login'); return; }
-  if (state.votedElections.has(eid)) { showToast('Already voted.', 'error'); return; }
+
+function startVotingForPosition(eid, posIndex) {
+  handleElectionAction(eid, Number(posIndex) || 0);
+}
+
+async function startVoting(eid, step) {
+  if (!state.isLoggedIn || state.role !== 'student') {
+    navigateTo('login');
+    return;
+  }
   const e = elections.find((el) => el.id === eid);
-  startVoting(eid, e ? Math.max(0, e.posList.indexOf(pos)) : 0);
+  if (!e) {
+    showToast('Election not found.', 'error');
+    return;
+  }
+  if (!e.positions || !e.positions.length) {
+    showToast('No positions are configured for this election yet.', 'error');
+    return;
+  }
+  try {
+    const res = await window.dvApi.startVoting(eid);
+    state.voterStatuses[eid] = {
+      election_id: eid,
+      state: 'voting',
+      updated_at: new Date().toISOString()
+    };
+    state.voting = {
+      electionId: eid,
+      selections: {},
+      currentStep: Math.min(Math.max(0, Number(step) || 0), e.positions.length - 1),
+      submitted: false,
+      submitting: false,
+      submittedAt: null,
+      receiptRef: ''
+    };
+    if (res && res.resumed) {
+      showToast('Resuming your voting session.', 'info');
+    }
+    navigateTo('voting');
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to start voting for this election.'), 'error');
+    await loadStudentPortalData(true);
+    if (state.currentPage === 'dashboard') renderDashboard(false);
+    if (state.currentPage === 'election-detail') renderElectionDetail();
+  }
 }
-function startVoting(eid, step) {
-  if (!state.isLoggedIn) { navigateTo('login'); return; }
-  state.voting = { electionId: eid, selections: {}, currentStep: step || 0, submitted: false };
-  navigateTo('voting');
-}
+
 function renderVotingStep() {
   const e = elections.find((el) => el.id === state.voting.electionId);
-  if (!e) return;
-  const cands = candidates.filter((c) => c.electionId === e.id);
-  const currentPos = e.posList[state.voting.currentStep];
-  const posCands = cands.filter((c) => c.position === currentPos);
-  const total = e.posList.length;
+  if (!e || !e.positions || !e.positions.length) {
+    $('#votingTitle').textContent = 'Ballot Unavailable';
+    $('#votingSteps').innerHTML = '';
+    $('#votingContent').innerHTML = '<div class="glass-solid" style="padding:2rem;text-align:center"><p class="text-muted">No active ballot found.</p><button class="btn btn-primary btn-sm" style="margin-top:1rem" onclick="navigateTo(\'dashboard\')">Back to Dashboard</button></div>';
+    return;
+  }
+  const positions = e.positions;
+  const currentPos = positions[state.voting.currentStep];
+  const posCands = candidates.filter((c) => c.electionId === e.id && c.positionId === currentPos.id);
+  const total = positions.length;
   const current = state.voting.currentStep + 1;
   $('#votingTitle').textContent = e.title;
+
   let sh = '';
   for (let i = 0; i < total; i++) {
-    const p = e.posList[i];
+    const p = positions[i];
     const cl = i < state.voting.currentStep ? 'done' : i === state.voting.currentStep ? 'active' : '';
-    sh += `<div class="v-step ${cl}">${i < state.voting.currentStep ? '<i data-lucide="check" style="width:14px;height:14px"></i>' : i + 1} <span class="hidden-mobile">${esc(p)}</span></div>`;
+    sh += `<div class="v-step ${cl}">${i < state.voting.currentStep ? '<i data-lucide="check" style="width:14px;height:14px"></i>' : i + 1} <span class="hidden-mobile">${esc(p.title)}</span></div>`;
     if (i < total - 1) {
       const lc = i < state.voting.currentStep ? 'done' : i === state.voting.currentStep ? 'active' : '';
       sh += `<div class="v-step-line ${lc}"></div>`;
     }
   }
   $('#votingSteps').innerHTML = sh;
-  const selId = state.voting.selections[currentPos];
-  $('#votingContent').innerHTML = `<div class="v-position-header"><h2>${esc(currentPos)}</h2><span class="v-instruction">Select one candidate</span></div><div class="v-progress">${current} of ${total} positions</div><div class="candidates-list">${posCands.map((c) => `<div class="candidate-vote-card ${selId === c.id ? 'selected' : ''}" onclick="selectCandidateByStep(${state.voting.currentStep},${Number(c.id)})" role="radio" aria-checked="${selId === c.id}" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCandidateByStep(${state.voting.currentStep},${Number(c.id)})}"><div class="cvc-radio"></div><div class="cvc-content"><img src="${candPhotoUrl(c, 112)}" alt="${esc(c.name)}" class="cvc-photo"><div class="cvc-info"><h3>${esc(c.name)}</h3><div class="cvc-meta">${esc(c.dept)} &bull; ${esc(c.year)}</div><div class="cvc-desc">${esc(c.desc)}</div></div></div></div>`).join('')}</div>`;
+
+  const selId = state.voting.selections[currentPos.id];
+  const candHtml = posCands.length
+    ? posCands.map((c) => `<div class="candidate-vote-card ${selId === c.id ? 'selected' : ''}" onclick="selectCandidateByPos(${Number(currentPos.id)},${Number(c.id)})" role="radio" aria-checked="${selId === c.id}" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCandidateByPos(${Number(currentPos.id)},${Number(c.id)})}"><div class="cvc-radio"></div><div class="cvc-content"><img src="${candPhotoUrl(c)}" alt="${esc(c.name)}" class="cvc-photo"><div class="cvc-info"><h3>${esc(c.name)}</h3><div class="cvc-meta">${esc(c.dept)}${c.year ? ' &bull; ' + esc(c.year) : ''}</div><div class="cvc-desc">${esc(c.desc)}</div></div></div></div>`).join('')
+    : '<div class="glass-solid" style="grid-column:1/-1;padding:2rem;text-align:center"><p class="text-muted">No candidates are listed for this position.</p></div>';
+
+  $('#votingContent').innerHTML = `<div class="v-position-header"><h2>${esc(currentPos.title)}</h2><span class="v-instruction">Select one candidate</span></div><div class="v-progress">${current} of ${total} positions</div><div class="candidates-list">${candHtml}</div>`;
   $('#votingProgress').textContent = `Position ${current} of ${total}`;
   $('#votingPrevBtn').style.visibility = state.voting.currentStep === 0 ? 'hidden' : 'visible';
   const isLast = state.voting.currentStep === total - 1;
   $('#votingNextBtn').innerHTML = isLast ? 'Review Vote <i data-lucide="check-circle" style="width:16px;height:16px"></i>' : 'Continue <i data-lucide="arrow-right" style="width:16px;height:16px"></i>';
   setTimeout(() => lucide.createIcons(), 50);
 }
-function selectCandidateByStep(stepIndex, cid) {
-  const e = elections.find((el) => el.id === state.voting.electionId);
-  if (!e) return;
-  const pos = e.posList[stepIndex];
-  if (pos) state.voting.selections[pos] = cid;
+
+function selectCandidateByPos(posId, candId) {
+  state.voting.selections[posId] = candId;
   renderVotingStep();
 }
-function selectCandidate(pos, cid) { state.voting.selections[pos] = cid; renderVotingStep(); }
+function selectCandidate(posId, candId) {
+  selectCandidateByPos(posId, candId);
+}
 function nextVotingStep() {
   const e = elections.find((el) => el.id === state.voting.electionId);
-  if (!e) return;
-  if (!state.voting.selections[e.posList[state.voting.currentStep]]) {
+  if (!e || !e.positions) return;
+  const currentPos = e.positions[state.voting.currentStep];
+  if (!currentPos || !state.voting.selections[currentPos.id]) {
     showToast('Please select a candidate.', 'error');
     return;
   }
-  if (state.voting.currentStep < e.posList.length - 1) {
+  if (state.voting.currentStep < e.positions.length - 1) {
     state.voting.currentStep++;
     renderVotingStep();
     window.scrollTo(0, 0);
@@ -610,69 +746,183 @@ function prevVotingStep() {
 
 function renderVoteReview() {
   const e = elections.find((el) => el.id === state.voting.electionId);
-  if (!e) return;
+  if (!e || !e.positions) return;
   const cands = candidates.filter((c) => c.electionId === e.id);
   let items = '';
-  e.posList.forEach((pos) => {
-    const cid = state.voting.selections[pos];
+  let missing = false;
+  e.positions.forEach((pos) => {
+    const cid = state.voting.selections[pos.id];
     const c = cands.find((x) => x.id === cid);
-    if (c) items += `<div class="review-item"><div class="ri-pos">${esc(pos)}</div><div class="ri-candidate"><img src="${candPhotoUrl(c, 72)}" alt="${esc(c.name)}" class="ri-photo"><div><div class="ri-name">${esc(c.name)}</div><div class="text-sm text-muted">${esc(c.dept)}</div></div></div></div>`;
+    if (c) {
+      items += `<div class="review-item"><div class="ri-pos">${esc(pos.title)}</div><div class="ri-candidate"><img src="${candPhotoUrl(c)}" alt="${esc(c.name)}" class="ri-photo"><div><div class="ri-name">${esc(c.name)}</div><div class="text-sm text-muted">${esc(c.dept)}</div></div></div></div>`;
+    } else {
+      missing = true;
+    }
   });
+  if (missing) {
+    showToast('Please select a candidate for every position.', 'error');
+    navigateTo('voting');
+    return;
+  }
   $('#reviewContent').innerHTML = `<h2>Review Your Vote</h2><p class="review-sub">Please verify your selections before submitting.</p>${items}<div class="review-warning"><i data-lucide="alert-triangle" style="width:20px;height:20px;flex-shrink:0"></i>Once your vote is submitted, it cannot be changed.</div>`;
   setTimeout(() => lucide.createIcons(), 50);
 }
 
-function submitVote() {
-  closeModal('modalVoteConfirm');
-  const e = elections.find((el) => el.id === state.voting.electionId);
-  state.voting.submitted = true;
-  state.votedElections.add(state.voting.electionId);
-  state.myVotes[state.voting.electionId] = { ...state.voting.selections };
-  navigateTo('vote-success');
-  if (e) showToast(`Vote submitted for ${e.title}.`, 'success');
+async function submitVote() {
+  if (state.voting.submitting || state.voting.submitted) return;
+  const electionId = state.voting.electionId;
+  const e = elections.find((el) => el.id === electionId);
+  if (!e || !e.positions) return;
+
+  const choices = {};
+  for (const pos of e.positions) {
+    const cid = state.voting.selections[pos.id];
+    if (!cid) {
+      closeModal('modalVoteConfirm');
+      showToast('Please select a candidate for every position.', 'error');
+      navigateTo('voting');
+      return;
+    }
+    choices[String(pos.id)] = Number(cid);
+  }
+
+  const btn = $('#confirmSubmitVoteBtn');
+  state.voting.submitting = true;
+  setButtonLoading(btn, true, 'Submitting...');
+
+  try {
+    const result = await window.dvApi.submitBallot(electionId, choices);
+    // Clear ballot selections immediately in memory (never retain per-student choices)
+    state.voting.selections = {};
+    state.voting.submitted = true;
+    state.voting.submittedAt = (result && result.submitted_at) || new Date().toISOString();
+    state.voting.receiptRef = `VOT-${Date.now().toString(36).toUpperCase()}`;
+    state.votedElections.add(electionId);
+    state.voterStatuses[electionId] = {
+      election_id: electionId,
+      state: 'voted',
+      updated_at: state.voting.submittedAt
+    };
+
+    closeModal('modalVoteConfirm');
+    navigateTo('vote-success');
+    showToast(`Vote submitted for ${e.title}.`, 'success');
+    loadStudentPortalData(true);
+  } catch (err) {
+    closeModal('modalVoteConfirm');
+    showToast(friendlyError(err, 'Unable to submit your ballot.'), 'error');
+    await loadStudentPortalData(true);
+  } finally {
+    state.voting.submitting = false;
+    setButtonLoading(btn, false);
+  }
 }
+
 function renderVoteSuccess() {
   const e = elections.find((el) => el.id === state.voting.electionId);
-  const now = new Date();
-  const rows = `<div class="sd-row"><span class="sd-label">Election</span><span class="sd-value">${esc(e ? e.title : '—')}</span></div><div class="sd-row"><span class="sd-label">Status</span><span class="sd-value" style="color:var(--success)">Vote Submitted</span></div><div class="sd-row"><span class="sd-label">Timestamp</span><span class="sd-value">${esc(now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))}, ${esc(now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}</span></div><div class="sd-row"><span class="sd-label">Reference</span><span class="sd-value">VOT-${Date.now().toString(36).toUpperCase()}</span></div>`;
+  const stamp = state.voting.submittedAt ? formatDateTime(state.voting.submittedAt) : formatDateTime(new Date().toISOString());
+  const ref = state.voting.receiptRef || `VOT-${Date.now().toString(36).toUpperCase()}`;
+  const rows = `<div class="sd-row"><span class="sd-label">Election</span><span class="sd-value">${esc(e ? e.title : '—')}</span></div><div class="sd-row"><span class="sd-label">Status</span><span class="sd-value" style="color:var(--success)">Vote Submitted</span></div><div class="sd-row"><span class="sd-label">Timestamp</span><span class="sd-value">${esc(stamp)}</span></div><div class="sd-row"><span class="sd-label">Receipt Reference</span><span class="sd-value">${esc(ref)}</span></div><div class="sd-row"><span class="sd-label">Ballot Secrecy</span><span class="sd-value">Choices stored anonymously</span></div>`;
   $('#successDetails').innerHTML = rows;
   setTimeout(() => lucide.createIcons(), 50);
 }
 
 /* ===== STUDENT DASHBOARD & PROFILE ===== */
-function renderDashboard() {
+async function renderDashboard(refresh) {
   const fullName = (state.user && state.user.full_name) || 'Student';
   const g = $('#dashGreeting');
   if (g) g.textContent = `${timeGreeting()}, ${fullName}!`;
-  $('#dashVotesCast').textContent = state.votedElections.size;
-  updateCandidateCounts();
+
+  const container = $('#dashElections');
+  if (!state.studentLoaded) {
+    renderLoadingBox(container, 'Loading your elections...');
+  }
+  await loadStudentPortalData(Boolean(refresh));
+
+  const activeCount = elections.filter((e) => e.status === 'active').length;
+  const upcomingCount = elections.filter((e) => e.status === 'upcoming').length;
+  const publishedCount = elections.filter((e) => e.status === 'published').length;
+  if ($('#dashActiveCount')) $('#dashActiveCount').textContent = String(activeCount);
+  if ($('#dashUpcomingCount')) $('#dashUpcomingCount').textContent = String(upcomingCount);
+  if ($('#dashVotesCast')) $('#dashVotesCast').textContent = String(state.votedElections.size);
+  if ($('#dashResultsCount')) $('#dashResultsCount').textContent = String(publishedCount);
+
+  if (state.publicError) {
+    renderErrorBox(container, state.publicError, 'retryStudentDashboard');
+    return;
+  }
+
+  if (!elections.length) {
+    container.innerHTML = '<div class="glass-solid" style="grid-column:1/-1;padding:2.5rem;text-align:center"><p class="text-muted">No elections available yet.</p></div>';
+    renderVoteHistory($('#voteHistory'));
+    return;
+  }
+
   let html = '';
   elections.forEach((e) => {
-    const v = state.votedElections.has(e.id);
-    const cv = e.status === 'active' && !v;
-    html += `<div class="glass election-card"><div class="ec-header"><div class="ec-icon"><i data-lucide="vote" style="width:22px;height:22px"></i></div><div style="flex:1"><div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem">${getStatusBadge(e.status)}</div><div class="ec-title">${esc(e.title)}</div></div></div><div class="ec-meta"><span>${e.posList.length} positions</span><span>${e.candidates} candidates</span></div>${e.status === 'active' ? `<div class="ec-progress" style="margin-top:0.5rem"><div class="ec-progress-bar" style="width:${Number(e.progress)}%"></div></div>` : ''}<div class="ec-footer"><span class="text-sm" style="font-weight:${v ? '600' : '400'};color:${v ? 'var(--success)' : 'var(--text-muted)'}">${v ? 'VOTE SUBMITTED ✓' : 'NOT VOTED'}</span>${cv ? `<button class="btn btn-primary btn-sm" onclick="startVoting(${Number(e.id)})">Cast Your Vote <i data-lucide="arrow-right" style="width:14px;height:14px"></i></button>` : v ? `<button class="btn btn-outline btn-sm" onclick="openElectionDetail(${Number(e.id)})">View Election</button>` : e.status === 'closed' || e.status === 'published' ? '<button class="btn btn-outline btn-sm" onclick="navigateTo(\'results-public\')">View Results</button>' : `<button class="btn btn-outline btn-sm" onclick="openElectionDetail(${Number(e.id)})">View Details</button>`}</div></div>`;
+    const vs = state.voterStatuses[e.id];
+    const voted = vs && vs.state === 'voted';
+    const cancelled = vs && vs.state === 'cancelled';
+    const inProgress = vs && vs.state === 'voting';
+    const eligible = state.eligibleElections.has(e.id);
+    const canVote = eligible && isElectionWindowOpen(e) && !voted && !cancelled;
+
+    let statusText = 'NOT VOTED';
+    let statusColor = 'var(--text-muted)';
+    if (voted) { statusText = 'VOTE SUBMITTED ✓'; statusColor = 'var(--success)'; }
+    else if (cancelled) { statusText = 'CANCELLED'; statusColor = 'var(--danger)'; }
+    else if (inProgress) { statusText = 'SESSION IN PROGRESS'; statusColor = 'var(--warning)'; }
+    else if (!eligible) { statusText = 'NOT ELIGIBLE'; }
+
+    const eligBadge = eligible
+      ? '<span class="badge badge-info">Eligible</span>'
+      : '<span class="badge badge-neutral">Not Eligible</span>';
+
+    const btnHtml = canVote
+      ? `<button class="btn btn-primary btn-sm" onclick="handleElectionAction(${Number(e.id)}, 0)">${inProgress ? 'Resume Vote' : 'Cast Your Vote'} <i data-lucide="arrow-right" style="width:14px;height:14px"></i></button>`
+      : e.status === 'published'
+        ? `<button class="btn btn-outline btn-sm" onclick="openPublicResultsForElection(${Number(e.id)})">View Results</button>`
+        : `<button class="btn btn-outline btn-sm" onclick="openElectionDetail(${Number(e.id)})">${voted ? 'View Election' : 'View Details'}</button>`;
+
+    html += `<div class="glass election-card"><div class="ec-header"><div class="ec-icon"><i data-lucide="vote" style="width:22px;height:22px"></i></div><div style="flex:1"><div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem;flex-wrap:wrap">${getStatusBadge(e.status)}${eligBadge}</div><div class="ec-title">${esc(e.title)}</div></div></div><div class="ec-meta"><span>${e.posList.length} positions</span><span>${Number(e.candidates)} candidates</span></div>${e.status === 'active' ? `<div class="ec-progress" style="margin-top:0.5rem"><div class="ec-progress-bar" style="width:${Number(e.progress)}%"></div></div>` : ''}<div class="ec-footer"><span class="text-sm" style="font-weight:${voted || cancelled ? '600' : '400'};color:${statusColor}">${statusText}</span>${btnHtml}</div></div>`;
   });
-  $('#dashElections').innerHTML = html;
+  container.innerHTML = html;
   renderVoteHistory($('#voteHistory'));
   setTimeout(() => lucide.createIcons(), 50);
 }
 
+function retryStudentDashboard() {
+  renderDashboard(true);
+}
+
 function renderVoteHistory(container) {
-  if (!state.votedElections.size) {
+  if (!container) return;
+  const rows = Object.values(state.voterStatuses).filter((vs) => vs.state === 'voted' || vs.state === 'cancelled');
+  if (!rows.length) {
     container.innerHTML = '<div class="glass-solid" style="padding:2rem;text-align:center"><p class="text-muted">No voting history yet.</p></div>';
     return;
   }
   let html = '';
-  state.votedElections.forEach((eid) => {
-    const e = elections.find((el) => el.id === eid);
+  rows.forEach((vs) => {
+    const e = elections.find((el) => el.id === Number(vs.election_id));
     if (!e) return;
-    html += `<div class="glass-solid vote-history-card"><div class="vh-header"><div><h4 style="font-size:0.9375rem">${esc(e.title)}</h4><span class="text-sm text-muted">Participation recorded (ballot choices remain secret)</span></div><span class="badge badge-success">Voted</span></div></div>`;
+    const isVoted = vs.state === 'voted';
+    const badge = isVoted
+      ? '<span class="badge badge-success">Voted</span>'
+      : '<span class="badge badge-danger">Cancelled</span>';
+    const sub = isVoted
+      ? `Voted on ${esc(formatDateTime(vs.updated_at))} · Choices remain secret`
+      : `Session cancelled on ${esc(formatDateTime(vs.updated_at))}`;
+    html += `<div class="glass-solid vote-history-card"><div class="vh-header"><div><h4 style="font-size:0.9375rem">${esc(e.title)}</h4><span class="text-sm text-muted">${sub}</span></div>${badge}</div></div>`;
   });
   container.innerHTML = html;
   setTimeout(() => lucide.createIcons(), 50);
 }
 
-function renderProfile() {
+async function renderProfile(refresh) {
+  if (refresh || !state.studentLoaded) {
+    await loadStudentPortalData(Boolean(refresh));
+  }
   const name = (state.user && state.user.full_name) || 'Student';
   const studentId = (state.user && state.user.student_id) || '—';
   const dept = (state.roster && state.roster.department) || '—';
@@ -685,23 +935,29 @@ function renderProfile() {
   if ($('#profileStatusBadge')) $('#profileStatusBadge').textContent = state.roster && state.roster.active ? 'Active' : 'Inactive';
   renderVoteHistory($('#profileVoteHistory'));
   const img = $('#profilePhotoImg');
-  if (img) img.src = state.profilePhoto;
+  if (img) img.src = state.profilePhoto || initialsAvatar(name, '#0F7A55');
   setTimeout(() => lucide.createIcons(), 50);
 }
 
-function handleProfilePhotoUpload(ev) {
-  const file = ev.target.files && ev.target.files[0];
+async function handleProfilePhotoUpload(ev) {
+  const input = ev.target;
+  const file = input && input.files && input.files[0];
   if (!file) return;
-  if (!file.type.startsWith('image/')) { showToast('Please choose an image file.', 'error'); return; }
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    state.profilePhoto = e.target.result;
-    const img = $('#profilePhotoImg');
-    if (img) img.src = state.profilePhoto;
-    updateNavbarForLogin();
-    showToast('Profile photo preview updated.', 'success');
-  };
-  reader.readAsDataURL(file);
+  try {
+    showToast('Uploading profile photo...', 'info');
+    const { signedUrl } = await window.dvApi.uploadMyAvatar(file);
+    if (signedUrl) {
+      state.profilePhoto = signedUrl;
+      const img = $('#profilePhotoImg');
+      if (img) img.src = signedUrl;
+      updateNavbarForLogin();
+    }
+    showToast('Profile photo updated.', 'success');
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to upload profile photo.'), 'error');
+  } finally {
+    input.value = '';
+  }
 }
 
 function handleAdminProfilePhotoUpload(ev) {
@@ -728,7 +984,11 @@ function openPublicResultsForElection(electionId) {
 
 function selectPublicResultElection(electionId) {
   state.selectedPublicResultElectionId = Number(electionId);
-  renderPublicResults(false);
+  if (state.currentPage === 'results') {
+    renderResultsPage(false);
+  } else {
+    renderPublicResults(false);
+  }
 }
 
 async function renderPublicResults(refresh) {
@@ -803,30 +1063,55 @@ function renderPublishedResultsSnapshot(container, publishedElections, election,
   }, 50);
 }
 
-function renderResultsPage() {
+async function renderResultsPage(refresh) {
   const container = $('#resultsContent');
   if (!container) return;
+  renderLoadingBox(container, 'Loading published results...');
+  await loadPublicData(Boolean(refresh));
+  if (state.publicError) {
+    renderErrorBox(container, state.publicError, 'retryStudentResults');
+    return;
+  }
   const publishedElections = elections.filter((e) => e.status === 'published');
   if (!publishedElections.length) {
     container.innerHTML = '<div class="glass-solid" style="padding:3rem 2rem;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:var(--warning-bg);color:var(--warning);display:flex;align-items:center;justify-content:center;margin:0 auto 1.25rem"><i data-lucide="clock" style="width:28px;height:28px"></i></div><h3 style="margin-bottom:0.5rem">Results Not Yet Published</h3><p class="text-muted" style="max-width:420px;margin:0 auto">The Election Administration has not published results yet.</p></div>';
     setTimeout(() => lucide.createIcons(), 50);
     return;
   }
-  const el = publishedElections[0];
-  window.dvApi.fetchPublishedResults(el.id).then((rows) => {
+  const el = publishedElections.find((e) => e.id === state.selectedPublicResultElectionId) || publishedElections[0];
+  try {
+    const rows = await window.dvApi.fetchPublishedResults(el.id);
     renderPublishedResultsSnapshot(container, publishedElections, el, rows);
-    setTimeout(() => renderResultsCharts(el), 100);
-  }).catch((err) => {
-    renderErrorBox(container, friendlyError(err, 'Unable to load results.'), 'retryPublicLoad');
-  });
+    setTimeout(() => renderResultsCharts(el, rows), 100);
+  } catch (err) {
+    renderErrorBox(container, friendlyError(err, 'Unable to load results.'), 'retryStudentResults');
+  }
 }
 
-function renderResultsCharts(election) {
-  const tc = '#64748B';
+function retryStudentResults() {
+  renderResultsPage(true);
+}
+
+function renderResultsCharts(election, rows) {
+  const tc = '#64748B'; const gc = 'rgba(148,163,184,0.2)';
   const el = election || elections.find((x) => x.status === 'published') || elections[0];
   const voted = el ? Number(el.votes || 0) : 0;
   const eligible = el ? Number(el.eligible || 0) : 0;
   const notVoted = Math.max(0, eligible - voted);
+
+  const d = document.getElementById('chartDept');
+  if (d) {
+    const candById = new Map(candidates.map((c) => [c.id, c]));
+    const labels = (rows || []).map((r) => (candById.get(r.candidate_id)?.name || `#${r.candidate_id}`));
+    const counts = (rows || []).map((r) => Number(r.vote_count || 0));
+    if (state.charts.dept) state.charts.dept.destroy();
+    state.charts.dept = new Chart(d, {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Votes', data: counts, backgroundColor: 'rgba(15, 122, 85,0.7)', borderRadius: 6, borderSkipped: false }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: tc, font: { size: 11 }, precision: 0 }, grid: { color: gc } } } }
+    });
+  }
+
   const n = document.getElementById('chartDonut');
   if (n) {
     if (state.charts.donut) state.charts.donut.destroy();
@@ -1030,8 +1315,9 @@ async function restoreSessionOnLoad() {
       state.role = 'student';
       state.user = restored.profile;
       state.roster = restored.roster;
-      state.profilePhoto = restored.profile.avatar_url || `https://picsum.photos/seed/${encodeURIComponent(restored.profile.student_id)}/120/120`;
+      state.profilePhoto = restored.profile.resolved_avatar_url || initialsAvatar(restored.profile.full_name, '#0F7A55');
       updateNavbarForLogin();
+      await loadStudentPortalData(false);
     } else if (restored.profile.role === 'admin') {
       if (restored.requiresMfa) {
         state.pendingMfa = { profile: restored.profile, factorId: restored.mfa.totpFactors[0].id };

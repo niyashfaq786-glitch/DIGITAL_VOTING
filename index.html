@@ -5386,7 +5386,7 @@
       <div class="dash-header">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
           <div>
-            <h1 id="dashGreeting">Good morning, Arjun!</h1>
+            <h1 id="dashGreeting">Welcome!</h1>
             <p>Here are your current election activities.</p>
           </div>
           <div style="display:flex;gap:0.5rem"><button class="btn btn-ghost btn-sm" onclick="navigateTo('profile')" aria-label="Profile"><i
@@ -5398,7 +5398,7 @@
       <div class="dash-stats">
         <div class="glass dash-stat">
           <div class="ds-info">
-            <h3>2</h3>
+            <h3 id="dashActiveCount">0</h3>
             <p>Active Elections</p>
           </div>
           <div class="ds-icon" style="background:var(--success-bg);color:var(--success)"><i data-lucide="check-circle"
@@ -5406,7 +5406,7 @@
         </div>
         <div class="glass dash-stat">
           <div class="ds-info">
-            <h3>1</h3>
+            <h3 id="dashUpcomingCount">0</h3>
             <p>Upcoming</p>
           </div>
           <div class="ds-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i data-lucide="clock"
@@ -5422,7 +5422,7 @@
         </div>
         <div class="glass dash-stat">
           <div class="ds-info">
-            <h3>1</h3>
+            <h3 id="dashResultsCount">0</h3>
             <p>Results Available</p>
           </div>
           <div class="ds-icon" style="background:var(--purple-bg);color:var(--purple)"><i data-lucide="bar-chart-3"
@@ -5516,7 +5516,7 @@
         <h2>Analytics</h2>
         <div class="chart-grid">
           <div class="glass-solid chart-card">
-            <h3>Voting Turnout by Department</h3>
+            <h3>Candidate Vote Breakdown</h3>
             <div class="chart-wrap"><canvas id="chartDept"></canvas></div>
           </div>
           <div class="glass-solid chart-card">
@@ -5535,11 +5535,11 @@
           data-lucide="arrow-left" style="width:16px;height:16px"></i> Dashboard</button>
       <div class="glass-solid profile-card">
         <div class="profile-photo-wrap">
-          <img src="https://picsum.photos/seed/arjun/120/120" alt="Profile" id="profilePhotoImg"
+          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Profile" id="profilePhotoImg"
             style="width:84px;height:84px;border-radius:50%;object-fit:cover;border:3px solid var(--border)">
           <div class="profile-photo-edit" onclick="document.getElementById('profilePhotoInput').click()"
             title="Change photo"><i data-lucide="camera" style="width:14px;height:14px"></i></div>
-          <input type="file" id="profilePhotoInput" accept="image/*" class="hidden"
+          <input type="file" id="profilePhotoInput" accept="image/jpeg,image/png,image/webp" class="hidden"
             onchange="handleProfilePhotoUpload(event)">
         </div>
         <h2 id="profileName" style="margin-bottom:0.25rem">—</h2>
@@ -5646,7 +5646,7 @@
             <div
               style="display:flex;align-items:center;gap:0.5rem;padding-left:0.5rem;border-left:1px solid var(--border);margin-left:0.25rem;cursor:pointer"
               onclick="navigateAdmin('admin-profile')" title="My Profile" class="admin-top-profile">
-              <img id="adminTopProfileImg" src="https://picsum.photos/seed/admin/64/64" alt="Admin profile"
+              <img id="adminTopProfileImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Admin profile"
                 style="width:32px;height:32px;border-radius:50%;object-fit:cover;display:block">
               <span style="font-size:0.8125rem;font-weight:600" id="adminTopName">Election Admin</span>
             </div>
@@ -5928,7 +5928,7 @@
               <div class="glass-solid" style="padding:2rem;max-width:640px">
                 <div style="display:flex;align-items:center;gap:1.25rem;margin-bottom:2rem;flex-wrap:wrap">
                   <div style="position:relative">
-                    <img id="adminProfileImg" class="admin-profile-image" src="https://picsum.photos/seed/admin/120/120"
+                    <img id="adminProfileImg" class="admin-profile-image" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
                       alt="Admin profile"
                       style="width:72px;height:72px;border-radius:50%;object-fit:cover;border:3px solid var(--border);display:block">
                     <div class="profile-photo-edit" onclick="document.getElementById('adminProfilePhotoInput').click()"
@@ -6053,7 +6053,7 @@
         <p>Your selections are ready to be submitted. You cannot change your vote after submission.</p>
         <div class="modal-actions"><button class="btn btn-outline"
             onclick="closeModal('modalVoteConfirm')">Cancel</button><button class="btn btn-primary"
-            onclick="submitVote()">Submit Vote</button></div>
+            id="confirmSubmitVoteBtn" onclick="submitVote()">Submit Vote</button></div>
       </div>
     </div>
     <!-- Candidate Add/Edit -->
@@ -6067,7 +6067,7 @@
               placeholder="Candidate name"></div>
           <div class="form-group"><label>Candidate Photo</label>
             <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
-              <img id="candPhotoPreview" src="https://picsum.photos/seed/newcand/96/96" alt="" class="photo-preview-box"
+              <img id="candPhotoPreview" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="" class="photo-preview-box"
                 style="width:84px;height:84px">
               <button type="button" class="btn btn-outline btn-sm"
                 onclick="document.getElementById('candPhotoInput').click()"><i data-lucide="upload"
