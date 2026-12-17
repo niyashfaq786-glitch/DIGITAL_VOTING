@@ -9,3 +9,10 @@
 - Extracted `index.html` inline script into `js/app.js`, wired real student & admin login/logout, session restore on load, role-based page guards, admin TOTP verification/enrollment modals, and removed leftover `.cvc-symbol` / `symbol` / `Voted For` prototype items.
 - Pinned Lucide (`0.475.0`), Chart.js (`4.4.8`), SheetJS (`0.20.3`), and `@supabase/supabase-js` (`2.49.4` UMD) in `index.html`.
 - Added local admin-only `scripts/import-students.mjs` using `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` environment variables.
+
+## Phase 4 - Public Pages Connected to Supabase
+- Added `fetchPublicElectionsData()` and `fetchPublishedResults()` in `js/api.js` calling `get_election_stats()`, `positions`, `candidates`, and `results`.
+- Removed hardcoded demo arrays (`elections`, `candidates`, `resultData`) and hardcoded landing counter numbers (`4`, `1250`, `38`, `2840`, `78%`) from `index.html` and `js/app.js`.
+- Added loading, empty, and retryable error states for Landing, Elections (with `Published` filter pill), and Public Results.
+- Added SVG initials fallback (`initialsAvatar()`) for candidates without uploaded photos and full `esc()` escaping on all rendered DB fields.
+

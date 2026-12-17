@@ -5091,15 +5091,15 @@
               <div class="fc-icon" style="background:var(--purple-bg);color:var(--purple)"><i data-lucide="users"
                   style="width:20px;height:20px"></i></div>
               <div>
-                <div class="fc-text">1,250+</div>
-                <div class="fc-sub">Registered students</div>
+                <div class="fc-text" id="heroRegisteredNum">0</div>
+                <div class="fc-sub">Eligible voters</div>
               </div>
             </div>
             <div class="float-card fc-4">
               <div class="fc-icon" style="background:var(--warning-bg);color:var(--warning)"><i
                   data-lucide="trending-up" style="width:20px;height:20px"></i></div>
               <div>
-                <div class="fc-text">78%</div>
+                <div class="fc-text" id="heroTurnoutRate">0%</div>
                 <div class="fc-sub">Turnout rate</div>
               </div>
             </div>
@@ -5108,7 +5108,7 @@
                   style="width:20px;height:20px"></i></div>
               <div>
                 <div class="fc-text" id="heroTurnoutPct">0% Turnout</div>
-                <div class="fc-sub" id="heroTurnoutSub">Live across active elections</div>
+                <div class="fc-sub" id="heroTurnoutSub">Loading live elections...</div>
               </div>
             </div>
           </div>
@@ -5119,19 +5119,19 @@
       <div class="container">
         <div class="stats-grid">
           <div class="stat-item">
-            <div class="stat-num" data-count="4">0</div>
+            <div class="stat-num" id="statActiveElections" data-count="0">0</div>
             <div class="stat-label">Active Elections</div>
           </div>
           <div class="stat-item">
-            <div class="stat-num" data-count="1250">0</div>
-            <div class="stat-label">Registered Students</div>
+            <div class="stat-num" id="statRegisteredStudents" data-count="0">0</div>
+            <div class="stat-label">Eligible Voters</div>
           </div>
           <div class="stat-item">
-            <div class="stat-num" data-count="38">0</div>
+            <div class="stat-num" id="statTotalCandidates" data-count="0">0</div>
             <div class="stat-label">Candidates</div>
           </div>
           <div class="stat-item">
-            <div class="stat-num" data-count="2840">0</div>
+            <div class="stat-num" id="statVotesCast" data-count="0">0</div>
             <div class="stat-label">Votes Cast</div>
           </div>
         </div>
@@ -5302,11 +5302,12 @@
         <h1>All Elections</h1>
         <p style="color:var(--text-muted);margin-top:0.5rem">Browse current, upcoming, and past elections.</p>
       </div>
-      <div class="seg-control"><button class="btn btn-primary btn-sm"
-          onclick="filterElections('all',this)">All</button><button class="btn btn-outline btn-sm"
-          onclick="filterElections('active',this)">Active</button><button class="btn btn-outline btn-sm"
-          onclick="filterElections('upcoming',this)">Upcoming</button><button class="btn btn-outline btn-sm"
-          onclick="filterElections('closed',this)">Closed</button></div>
+      <div class="seg-control"><button class="btn btn-primary btn-sm" data-filter="all"
+          onclick="filterElections('all',this)">All</button><button class="btn btn-outline btn-sm" data-filter="active"
+          onclick="filterElections('active',this)">Active</button><button class="btn btn-outline btn-sm" data-filter="upcoming"
+          onclick="filterElections('upcoming',this)">Upcoming</button><button class="btn btn-outline btn-sm" data-filter="closed"
+          onclick="filterElections('closed',this)">Closed</button><button class="btn btn-outline btn-sm" data-filter="published"
+          onclick="filterElections('published',this)">Published</button></div>
       <div class="elections-grid" id="allElections"></div>
     </div>
   </div>

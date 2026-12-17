@@ -179,6 +179,77 @@
     return data || [];
   }
 
+  async function fetchPublicElectionsData() {
+    const client = window.requireSupabaseClient();
+    const [statsRes, posRes, candRes] = await Promise.all([
+      client.rpc('get_election_stats'),
+      client
+        .from('positions')
+        .select('id, election_id, title, sort_order')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      client
+        .from('candidates')
+        .select('id, election_id, position_id, full_name, department_or_class, academic_year, photo_url, description')
+        .order('id', { ascending: true })
+    ]);
+
+    if (statsRes.error) throw statsRes.error;
+    if (posRes.error) throw posRes.error;
+    if (candRes.error) throw candRes.error;
+
+    const positions = posRes.data || [];
+    const rawCandidates = candRes.data || [];
+    const posById = new Map(positions.map((p) => [p.id, p]));
+
+    const mappedCandidates = rawCandidates.map((c) => {
+      const pos = posById.get(c.position_id);
+      return {
+        id: c.id,
+        electionId: c.election_id,
+        positionId: c.position_id,
+        position: pos ? pos.title : 'Position',
+        name: c.full_name,
+        dept: c.department_or_class,
+        year: c.academic_year || '',
+        photoUrl: c.photo_url || '',
+        desc: c.description || ''
+      };
+    });
+
+    const mappedElections = (statsRes.data || []).map((row) => {
+      const elPositions = positions.filter((p) => p.election_id === row.election_id);
+      return {
+        id: row.election_id,
+        title: row.title,
+        description: row.description || '',
+        electionType: row.election_type || 'General',
+        status: row.status,
+        startDate: row.start_at,
+        endDate: row.end_at,
+        candidates: Number(row.candidate_count || 0),
+        votes: Number(row.voted_count || 0),
+        eligible: Number(row.eligible_count || 0),
+        progress: Number(row.turnout_pct || 0),
+        posList: elPositions.map((p) => p.title),
+        positions: elPositions
+      };
+    });
+
+    return { elections: mappedElections, candidates: mappedCandidates };
+  }
+
+  async function fetchPublishedResults(electionId) {
+    const client = window.requireSupabaseClient();
+    const { data, error } = await client
+      .from('results')
+      .select('election_id, position_id, candidate_id, vote_count, published_at')
+      .eq('election_id', electionId);
+
+    if (error) throw error;
+    return data || [];
+  }
+
   async function startVoting(electionId) {
     const client = window.requireSupabaseClient();
     const { data, error } = await client.rpc('start_voting', { p_election_id: electionId });
@@ -208,6 +279,8 @@
     signOut,
     updateMyPassword,
     getElectionStats,
+    fetchPublicElectionsData,
+    fetchPublishedResults,
     startVoting,
     submitBallot
   };
