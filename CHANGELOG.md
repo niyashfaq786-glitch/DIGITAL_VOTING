@@ -23,4 +23,10 @@
 - Disabled `#confirmSubmitVoteBtn` immediately on first click to block duplicate submits, and removed all stored per-student `myVotes` / post-submission ballot choices so vote history shows participation status only.
 - Removed hardcoded dashboard stat numbers (`2`, `1`, `1`) and all remaining `picsum.photos` placeholder URLs.
 
+## Phase 6 - Admin Portal Connected to Supabase
+- Added Admin API methods in `js/api.js` (`fetchAdminOverviewData`, `adminCreateElection`, `adminUpdateElection`, `adminDeleteElection`, `adminActivateElection`, `adminCloseElection`, `adminPublishResults`, `adminGetLiveResults`, `uploadCandidatePhoto`, `adminSaveCandidate`, `adminInsertCandidatesBatch`, `adminDeleteCandidate`, `adminSetStudentActive`, `adminAssignEligibility`, `adminRemoveEligibility`, `adminUpsertRosterBatch`, `adminResetVoter`, `adminSaveProfile`, `adminSaveSystemSetting`, `logAdminAction`).
+- Wired Admin Dashboard, Election Management (Create, Edit upcoming, Activate, Close, Publish, Delete), Candidate Management (Add, Edit, Delete with vote-protection check, Storage photo upload, validated Excel/CSV import), Student Management (Search, dynamic filters, Activate/Deactivate, Grant/Remove Eligibility for filtered or all active students, validated roster CSV import/export for `scripts/import-students.mjs`), Voting Monitor (live counts, 20-second polling, proctoring/cancelled session alerts, and audited voter reset), Result Management (`get_live_results`, CSV export, `publish_results`), Audit Logs, Admin Profile, and Settings (`system_settings`).
+- Removed the fake Backup card/`runBackup()` stub and all remaining hardcoded admin statistics and demo arrays.
+
+
 

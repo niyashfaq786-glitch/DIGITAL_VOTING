@@ -339,6 +339,267 @@
     return data;
   }
 
+  /* ===== ADMIN API ===== */
+  async function logAdminAction(action, module, relatedRecord, details, status) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.rpc('log_admin_action', {
+      p_action: action,
+      p_module: module,
+      p_related_record: relatedRecord || null,
+      p_details: details || {},
+      p_status: status || 'success'
+    });
+    if (error) console.warn('Audit log failed:', error);
+  }
+
+  async function fetchAdminOverviewData() {
+    const client = window.requireSupabaseClient();
+    const [studRes, eligRes, vsRes, auditRes, procRes, profRes, settingsRes] = await Promise.all([
+      client.from('students').select('id, student_id, full_name, department, year, email, active, created_at').order('student_id'),
+      client.from('election_eligibility').select('election_id, student_id'),
+      client.from('voter_status').select('election_id, user_id, state, cancel_reason, updated_at'),
+      client.from('audit_logs').select('id, at, actor_id, actor_role, action, module, related_record, details, status').order('at', { ascending: false }).limit(200),
+      client.from('proctoring_events').select('id, at, election_id, user_id, event_type, details').order('at', { ascending: false }).limit(100),
+      client.from('profiles').select('id, role, student_id, full_name, email'),
+      client.from('system_settings').select('key, value')
+    ]);
+    for (const r of [studRes, eligRes, vsRes, auditRes, procRes, profRes, settingsRes]) {
+      if (r.error) throw r.error;
+    }
+    const settings = {};
+    (settingsRes.data || []).forEach((s) => { settings[s.key] = s.value; });
+    return {
+      students: studRes.data || [],
+      eligibility: eligRes.data || [],
+      voterStatuses: vsRes.data || [],
+      auditLogs: auditRes.data || [],
+      proctoringEvents: procRes.data || [],
+      profiles: profRes.data || [],
+      settings
+    };
+  }
+
+  async function adminCreateElection(payload) {
+    const client = window.requireSupabaseClient();
+    const { data: ses } = await client.auth.getSession();
+    const uid = ses && ses.session ? ses.session.user.id : null;
+    const { data: el, error } = await client
+      .from('elections')
+      .insert([{
+        title: payload.title,
+        description: payload.description || '',
+        election_type: payload.electionType || 'General',
+        start_at: payload.startAt,
+        end_at: payload.endAt,
+        status: 'upcoming',
+        created_by: uid
+      }])
+      .select('id, title')
+      .single();
+    if (error) throw error;
+
+    const posRows = payload.positions.map((title, idx) => ({
+      election_id: el.id,
+      title: String(title).trim(),
+      sort_order: idx + 1
+    }));
+    const { error: posErr } = await client.from('positions').insert(posRows);
+    if (posErr) throw posErr;
+
+    await logAdminAction(`Created Election: ${el.title}`, 'Elections', `election:${el.id}`);
+    return el;
+  }
+
+  async function adminUpdateElection(electionId, payload) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client
+      .from('elections')
+      .update({
+        title: payload.title,
+        description: payload.description || '',
+        election_type: payload.electionType || 'General',
+        start_at: payload.startAt,
+        end_at: payload.endAt
+      })
+      .eq('id', electionId);
+    if (error) throw error;
+
+    if (Array.isArray(payload.addPositions) && payload.addPositions.length) {
+      const startOrder = Number(payload.nextSortOrder || 1);
+      const rows = payload.addPositions.map((title, i) => ({
+        election_id: electionId,
+        title: String(title).trim(),
+        sort_order: startOrder + i
+      }));
+      const { error: pErr } = await client.from('positions').insert(rows);
+      if (pErr) throw pErr;
+    }
+
+    await logAdminAction(`Updated Election: ${payload.title}`, 'Elections', `election:${electionId}`);
+  }
+
+  async function adminDeleteElection(electionId, title) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.from('elections').delete().eq('id', electionId);
+    if (error) throw error;
+    await logAdminAction(`Deleted Election: ${title || electionId}`, 'Elections', `election:${electionId}`);
+  }
+
+  async function adminActivateElection(electionId) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.rpc('activate_election', { p_election_id: electionId });
+    if (error) throw error;
+  }
+
+  async function adminCloseElection(electionId) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.rpc('close_election', { p_election_id: electionId });
+    if (error) throw error;
+  }
+
+  async function adminPublishResults(electionId) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.rpc('publish_results', { p_election_id: electionId });
+    if (error) throw error;
+  }
+
+  async function adminGetLiveResults(electionId) {
+    const client = window.requireSupabaseClient();
+    const { data, error } = await client.rpc('get_live_results', { p_election_id: electionId });
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function uploadCandidatePhoto(file, electionId) {
+    const client = window.requireSupabaseClient();
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!file || !allowed.includes(file.type)) {
+      throw new Error('Candidate photo must be a JPG, PNG, or WebP image.');
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      throw new Error('Candidate photo must be 2 MB or smaller.');
+    }
+    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `election-${electionId}/cand-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await client.storage
+      .from('candidate-photos')
+      .upload(path, file, { upsert: false, contentType: file.type, cacheControl: '3600' });
+    if (error) throw error;
+    const { data } = client.storage.from('candidate-photos').getPublicUrl(path);
+    return data ? data.publicUrl : '';
+  }
+
+  async function adminSaveCandidate(editId, payload) {
+    const client = window.requireSupabaseClient();
+    const row = {
+      election_id: payload.electionId,
+      position_id: payload.positionId,
+      full_name: payload.name,
+      department_or_class: payload.dept,
+      academic_year: payload.year,
+      description: payload.desc || ''
+    };
+    if (payload.photoUrl !== undefined) row.photo_url = payload.photoUrl;
+
+    if (editId) {
+      const { error } = await client.from('candidates').update(row).eq('id', editId);
+      if (error) throw error;
+      await logAdminAction(`Updated Candidate: ${payload.name}`, 'Candidates', `candidate:${editId}`);
+    } else {
+      const { data, error } = await client.from('candidates').insert([row]).select('id').single();
+      if (error) throw error;
+      await logAdminAction(`Added Candidate: ${payload.name}`, 'Candidates', `candidate:${data.id}`);
+    }
+  }
+
+  async function adminInsertCandidatesBatch(rows) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.from('candidates').insert(rows);
+    if (error) throw error;
+    await logAdminAction(`Imported ${rows.length} Candidate(s)`, 'Candidates', 'batch_import', { count: rows.length });
+  }
+
+  async function adminDeleteCandidate(candidateId, name) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.from('candidates').delete().eq('id', candidateId);
+    if (error) {
+      if (error.code === '23503') {
+        throw new Error('Cannot delete this candidate because votes have already been recorded.');
+      }
+      throw error;
+    }
+    await logAdminAction(`Deleted Candidate: ${name || candidateId}`, 'Candidates', `candidate:${candidateId}`);
+  }
+
+  async function adminSetStudentActive(studentId, active) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.from('students').update({ active }).eq('student_id', studentId);
+    if (error) throw error;
+    await logAdminAction(`${active ? 'Activated' : 'Deactivated'} Student: ${studentId}`, 'Students', `student:${studentId}`);
+  }
+
+  async function adminAssignEligibility(electionId, studentIds) {
+    const client = window.requireSupabaseClient();
+    if (!studentIds.length) return 0;
+    const rows = studentIds.map((sid) => ({ election_id: electionId, student_id: sid }));
+    const { error } = await client
+      .from('election_eligibility')
+      .upsert(rows, { onConflict: 'election_id,student_id', ignoreDuplicates: true });
+    if (error) throw error;
+    await logAdminAction(`Assigned Eligibility (${studentIds.length} students)`, 'Students', `election:${electionId}`, { count: studentIds.length });
+    return studentIds.length;
+  }
+
+  async function adminRemoveEligibility(electionId, studentId) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client
+      .from('election_eligibility')
+      .delete()
+      .eq('election_id', electionId)
+      .eq('student_id', studentId);
+    if (error) throw error;
+    await logAdminAction(`Removed Eligibility: ${studentId}`, 'Students', `election:${electionId}`);
+  }
+
+  async function adminUpsertRosterBatch(rows) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.from('students').upsert(rows, { onConflict: 'student_id' });
+    if (error) throw error;
+    await logAdminAction(`Upserted ${rows.length} Roster Row(s)`, 'Students', 'roster_import', { count: rows.length });
+  }
+
+  async function adminResetVoter(electionId, userId, reason) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client.rpc('admin_reset_voter', {
+      p_election_id: electionId,
+      p_user_id: userId,
+      p_reason: reason
+    });
+    if (error) throw error;
+  }
+
+  async function adminSaveProfile(fullName, preferences) {
+    const client = window.requireSupabaseClient();
+    const { data: ses } = await client.auth.getSession();
+    const uid = ses && ses.session ? ses.session.user.id : null;
+    if (!uid) throw new Error('Session expired.');
+    const { error } = await client
+      .from('profiles')
+      .update({ full_name: fullName, preferences })
+      .eq('id', uid);
+    if (error) throw error;
+    await logAdminAction('Updated Admin Profile', 'Profile', `profile:${uid}`);
+  }
+
+  async function adminSaveSystemSetting(key, value) {
+    const client = window.requireSupabaseClient();
+    const { error } = await client
+      .from('system_settings')
+      .upsert([{ key, value, updated_at: new Date().toISOString() }], { onConflict: 'key' });
+    if (error) throw error;
+    await logAdminAction(`Updated Setting: ${key}`, 'Settings', key);
+  }
+
   window.dvApi = {
     mapStudentIdToEmail,
     signInStudent,
@@ -357,6 +618,25 @@
     fetchMyVoterStatuses,
     uploadMyAvatar,
     startVoting,
-    submitBallot
+    submitBallot,
+    fetchAdminOverviewData,
+    adminCreateElection,
+    adminUpdateElection,
+    adminDeleteElection,
+    adminActivateElection,
+    adminCloseElection,
+    adminPublishResults,
+    adminGetLiveResults,
+    uploadCandidatePhoto,
+    adminSaveCandidate,
+    adminInsertCandidatesBatch,
+    adminDeleteCandidate,
+    adminSetStudentActive,
+    adminAssignEligibility,
+    adminRemoveEligibility,
+    adminUpsertRosterBatch,
+    adminResetVoter,
+    adminSaveProfile,
+    adminSaveSystemSetting
   };
 })();

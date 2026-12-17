@@ -26,6 +26,16 @@ let state = {
   votedElections: new Set(),
   studentLoading: false,
   studentLoaded: false,
+  adminLoading: false,
+  adminLoaded: false,
+  adminMonitorTimer: null,
+  adminData: {
+    eligibility: [],
+    voterStatuses: [],
+    proctoringEvents: [],
+    profiles: [],
+    settings: {}
+  },
   charts: {},
   publicLoading: false,
   publicLoaded: false,
@@ -37,10 +47,8 @@ let state = {
   profilePhoto: '',
   adminProfilePhoto: ''
 };
-let nextCandId = 1;
-let nextElectionId = 1;
 let currentElectionId = null;
-let candPendingPhoto = null;
+let candPendingFile = null;
 
 function initialsAvatar(name, bgColor) {
   const parts = String(name || 'DV').trim().split(/\s+/);
@@ -67,7 +75,15 @@ const NO_TABBAR_PAGES = ['admin', 'login', 'admin-login', 'voting', 'vote-review
 const STUDENT_PAGES = ['dashboard', 'voting', 'vote-review', 'vote-success', 'results', 'profile'];
 const ADMIN_PAGES = ['admin'];
 
+function stopAdminMonitorTimer() {
+  if (state.adminMonitorTimer) {
+    clearInterval(state.adminMonitorTimer);
+    state.adminMonitorTimer = null;
+  }
+}
+
 function resetAuthState() {
+  stopAdminMonitorTimer();
   state.isLoggedIn = false;
   state.isAdmin = false;
   state.role = null;
@@ -80,6 +96,10 @@ function resetAuthState() {
   state.voterStatuses = {};
   state.votedElections = new Set();
   state.studentLoaded = false;
+  state.adminLoaded = false;
+  state.adminData = { eligibility: [], voterStatuses: [], proctoringEvents: [], profiles: [], settings: {} };
+  students = [];
+  auditLogs = [];
   updateNavbarForLogin();
 }
 
@@ -116,6 +136,7 @@ function navigateTo(page, opts) {
   $$('.navbar-nav a[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page));
   $$('.tabbar a[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === TAB_FOR_PAGE[page]));
   setAdminDrawer(false);
+  if (page !== 'admin') stopAdminMonitorTimer();
   window.scrollTo(0, 0);
   setTimeout(() => window.lucide && lucide.createIcons(), 50);
 
@@ -158,17 +179,63 @@ function togglePassword(id, btn) {
 function applyAdminIdentity() {
   const name = (state.user && state.user.full_name) || 'Election Admin';
   const email = (state.user && state.user.email) || '';
+  const prefs = (state.user && state.user.preferences) || {};
+  const avatar = (state.user && state.user.resolved_avatar_url) || state.adminProfilePhoto || initialsAvatar(name, '#0B1F3A');
+  state.adminProfilePhoto = avatar;
   if ($('#adminTopName')) $('#adminTopName').textContent = name;
   if ($('#profileDisplayName')) $('#profileDisplayName').textContent = name;
   if ($('#adminProfileName')) $('#adminProfileName').value = name;
-  if ($('#adminProfileEmail') && email) $('#adminProfileEmail').value = email;
+  if ($('#adminProfileEmail')) $('#adminProfileEmail').value = email;
+  if ($('#adminProfilePhone')) $('#adminProfilePhone').value = prefs.phone || '';
+  if ($('#adminProfileDept')) $('#adminProfileDept').value = prefs.department || '';
+  if ($('#adminTopProfileImg')) $('#adminTopProfileImg').src = avatar;
+  if ($('#adminProfileImg')) $('#adminProfileImg').src = avatar;
 }
 
-function navigateAdmin(page) {
+async function loadAdminData(force) {
+  if (!state.isAdmin || state.role !== 'admin') return;
+  if (state.adminLoading) return;
+  if (state.adminLoaded && !force) return;
+  state.adminLoading = true;
+  try {
+    await loadPublicData(Boolean(force));
+    const overview = await window.dvApi.fetchAdminOverviewData();
+    students = overview.students;
+    auditLogs = overview.auditLogs;
+    state.adminData = {
+      eligibility: overview.eligibility,
+      voterStatuses: overview.voterStatuses,
+      proctoringEvents: overview.proctoringEvents,
+      profiles: overview.profiles,
+      settings: overview.settings
+    };
+    if (overview.settings.election_defaults) {
+      state.electionDefaults = {
+        type: overview.settings.election_defaults.type || 'General',
+        durationDays: Number(overview.settings.election_defaults.durationDays) || 7
+      };
+    }
+    if (overview.settings.notif_prefs) {
+      state.notifPrefs = {
+        email: Boolean(overview.settings.notif_prefs.email),
+        inApp: Boolean(overview.settings.notif_prefs.inApp),
+        resultsReady: Boolean(overview.settings.notif_prefs.resultsReady)
+      };
+    }
+    state.adminLoaded = true;
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to load admin data.'), 'error');
+  } finally {
+    state.adminLoading = false;
+  }
+}
+
+async function navigateAdmin(page) {
   if (!state.isAdmin || state.role !== 'admin') {
     navigateTo('admin-login');
     return;
   }
+  stopAdminMonitorTimer();
   state.adminPage = page;
   $$('.admin-panel').forEach((p) => p.classList.remove('active'));
   const t = $(`#admin-panel-${page}`);
@@ -179,17 +246,25 @@ function navigateAdmin(page) {
   $('#adminPageTitle').textContent = (window.innerWidth <= 900 ? shortTitles : titles)[page] || page;
   setAdminDrawer(false);
   setTimeout(() => lucide.createIcons(), 50);
-  if (page === 'dashboard') {
-    updateCandidateCounts();
-    $('#adminTotalCands').textContent = candidates.length;
-    $('#adminActiveElections').textContent = elections.filter((e) => e.status === 'active').length;
-    initAdminCharts();
-  }
+
+  await loadAdminData(!state.adminLoaded);
+  if (page === 'dashboard') renderAdminDashboard();
   if (page === 'elections') renderAdminElectionsTable();
   if (page === 'candidates') renderAdminCandidatesTable();
   if (page === 'students') renderAdminStudentsTable();
+  if (page === 'monitor') {
+    populateAdminElectionSelects();
+    await refreshAdminMonitor();
+    state.adminMonitorTimer = setInterval(() => {
+      if (state.currentPage === 'admin' && state.adminPage === 'monitor') refreshAdminMonitor();
+    }, 20000);
+  }
   if (page === 'audit') renderAuditLogs();
-  if (page === 'results-admin') renderAdminResultsTable();
+  if (page === 'results-admin') {
+    populateAdminElectionSelects();
+    await renderAdminResultsTable();
+  }
+  if (page === 'admin-profile') applyAdminIdentity();
 }
 
 /* ===== AUTHENTICATION (SUPABASE) ===== */
@@ -960,20 +1035,25 @@ async function handleProfilePhotoUpload(ev) {
   }
 }
 
-function handleAdminProfilePhotoUpload(ev) {
-  const file = ev.target.files && ev.target.files[0];
+async function handleAdminProfilePhotoUpload(ev) {
+  const input = ev.target;
+  const file = input && input.files && input.files[0];
   if (!file) return;
-  if (!file.type.startsWith('image/')) { showToast('Please choose an image file.', 'error'); return; }
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    state.adminProfilePhoto = e.target.result;
-    const topImg = $('#adminTopProfileImg');
-    const profileImg = $('#adminProfileImg');
-    if (topImg) topImg.src = state.adminProfilePhoto;
-    if (profileImg) profileImg.src = state.adminProfilePhoto;
-    showToast('Admin profile photo preview updated.', 'success');
-  };
-  reader.readAsDataURL(file);
+  try {
+    showToast('Uploading profile photo...', 'info');
+    const { signedUrl } = await window.dvApi.uploadMyAvatar(file);
+    if (signedUrl) {
+      state.adminProfilePhoto = signedUrl;
+      if (state.user) state.user.resolved_avatar_url = signedUrl;
+      if ($('#adminTopProfileImg')) $('#adminTopProfileImg').src = signedUrl;
+      if ($('#adminProfileImg')) $('#adminProfileImg').src = signedUrl;
+    }
+    showToast('Admin profile photo updated.', 'success');
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to upload profile photo.'), 'error');
+  } finally {
+    input.value = '';
+  }
 }
 
 /* ===== RESULTS & CHARTS ===== */
@@ -1118,117 +1198,811 @@ function renderResultsCharts(election, rows) {
     state.charts.donut = new Chart(n, { type: 'doughnut', data: { labels: ['Voted', 'Not Voted'], datasets: [{ data: [voted, notVoted], backgroundColor: ['rgba(16,185,129,0.8)', 'rgba(148,163,184,0.3)'], borderWidth: 0, cutout: '72%' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: tc, padding: 16, font: { size: 12 } } } } } });
   }
 }
+/* ===== ADMIN DASHBOARD & CHARTS ===== */
+function renderAdminDashboard() {
+  const totalStudents = students.length;
+  const activeStudents = students.filter((s) => s.active).length;
+  const totalVotes = elections.reduce((sum, e) => sum + Number(e.votes || 0), 0);
+  const activeEls = elections.filter((e) => e.status === 'active');
+  const activeVotes = activeEls.reduce((sum, e) => sum + Number(e.votes || 0), 0);
+  const activeEligible = activeEls.reduce((sum, e) => sum + Number(e.eligible || 0), 0);
+  const turnout = activeEligible ? Math.round((activeVotes / activeEligible) * 1000) / 10 : 0;
+
+  if ($('#adminTotalStudents')) $('#adminTotalStudents').textContent = totalStudents.toLocaleString();
+  if ($('#adminEligibleStudents')) $('#adminEligibleStudents').textContent = activeStudents.toLocaleString();
+  if ($('#adminTotalCands')) $('#adminTotalCands').textContent = candidates.length.toLocaleString();
+  if ($('#adminTotalVotes')) $('#adminTotalVotes').textContent = totalVotes.toLocaleString();
+  if ($('#adminTurnoutPct')) $('#adminTurnoutPct').textContent = `${turnout}%`;
+  if ($('#adminActiveElections')) $('#adminActiveElections').textContent = activeEls.length.toLocaleString();
+  initAdminCharts();
+}
+
 function initAdminCharts() {
   const tc = '#64748B'; const gc = 'rgba(148,163,184,0.2)';
   const l = document.getElementById('adminChartLine');
-  if (l) { if (state.charts.line) state.charts.line.destroy(); state.charts.line = new Chart(l, { type: 'line', data: { labels: ['9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM'], datasets: [{ label: 'Votes', data: [120, 380, 620, 890, 1150, 1480, 1920, 2380, 2840], borderColor: '#0B6B49', backgroundColor: 'rgba(15, 122, 85,0.08)', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#0B6B49', borderWidth: 2 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 } }, grid: { color: gc } } } } }); }
+  if (l) {
+    const labels = elections.slice(0, 6).map((e) => (e.title.length > 18 ? e.title.slice(0, 18) + '…' : e.title));
+    const votes = elections.slice(0, 6).map((e) => Number(e.votes || 0));
+    if (state.charts.line) state.charts.line.destroy();
+    state.charts.line = new Chart(l, {
+      type: 'bar',
+      data: { labels: labels.length ? labels : ['No Elections'], datasets: [{ label: 'Votes Cast', data: votes.length ? votes : [0], backgroundColor: 'rgba(15, 122, 85,0.75)', borderRadius: 6, borderSkipped: false }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: tc, font: { size: 11 }, precision: 0 }, grid: { color: gc } } } }
+    });
+  }
   const b = document.getElementById('adminChartBar');
-  if (b) { if (state.charts.bar) state.charts.bar.destroy(); state.charts.bar = new Chart(b, { type: 'bar', data: { labels: ['CS', 'EC', 'ME', 'CE', 'EE', 'IT'], datasets: [{ label: 'Turnout %', data: [89, 82, 76, 78, 80, 85], backgroundColor: ['rgba(15, 122, 85,0.7)', 'rgba(26, 163, 122,0.7)', 'rgba(16,185,129,0.7)', 'rgba(245,158,11,0.7)', 'rgba(124,58,237,0.7)', 'rgba(239,68,68,0.7)'], borderRadius: 6, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { ticks: { color: tc, font: { size: 11 }, callback: (v) => v + '%' }, grid: { color: gc }, max: 100 } } } }); }
+  if (b) {
+    const deptCounts = {};
+    students.forEach((s) => { deptCounts[s.department] = (deptCounts[s.department] || 0) + 1; });
+    const deptLabels = Object.keys(deptCounts);
+    const deptValues = deptLabels.map((k) => deptCounts[k]);
+    if (state.charts.bar) state.charts.bar.destroy();
+    state.charts.bar = new Chart(b, {
+      type: 'bar',
+      data: { labels: deptLabels.length ? deptLabels : ['No Students'], datasets: [{ label: 'Students', data: deptValues.length ? deptValues : [0], backgroundColor: 'rgba(26, 163, 122,0.75)', borderRadius: 6, borderSkipped: false }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: tc, font: { size: 11 }, precision: 0 }, grid: { color: gc } } } }
+    });
+  }
 }
 
-/* ===== ADMIN TABLES & ACTIONS (Wired to DB in Phases 6-8) ===== */
+function populateAdminElectionSelects() {
+  const optionsHtml = elections.length
+    ? elections.map((e) => `<option value="${Number(e.id)}">${esc(e.title)} (${esc(e.status)})</option>`).join('')
+    : '<option value="">No elections</option>';
+
+  const candFilter = $('#candElectionFilter');
+  if (candFilter) {
+    const prev = candFilter.value;
+    candFilter.innerHTML = '<option value="">All Elections</option>' + elections.map((e) => `<option value="${Number(e.id)}">${esc(e.title)}</option>`).join('');
+    if (prev) candFilter.value = prev;
+  }
+
+  ['studentElectionSelect', 'monitorElectionSelect', 'adminResultsElectionSelect'].forEach((id) => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = optionsHtml;
+    if (prev && elections.some((e) => String(e.id) === prev)) {
+      sel.value = prev;
+    } else if (elections.length) {
+      const preferred = id === 'adminResultsElectionSelect'
+        ? (elections.find((e) => e.status === 'closed') || elections.find((e) => e.status === 'published') || elections[0])
+        : (elections.find((e) => e.status === 'active') || elections[0]);
+      sel.value = String(preferred.id);
+    }
+  });
+}
+
+function toDatetimeLocalValue(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/* ===== ADMIN: ELECTIONS MANAGEMENT ===== */
 function renderAdminElectionsTable() {
   const q = ($('#electionSearch') ? $('#electionSearch').value : '').toLowerCase();
   const filtered = elections.filter((e) => !q || e.title.toLowerCase().includes(q));
-  updateCandidateCounts();
-  $('#adminElectionsTable').innerHTML = filtered.map((e) => `<tr><td class="font-medium td-primary" data-label="Election">${esc(e.title)}</td><td data-label="Status">${getStatusBadge(e.status)}</td><td class="text-sm" data-label="Start">${esc(formatDateTime(e.startDate))}</td><td class="text-sm" data-label="End">${esc(formatDateTime(e.endDate))}</td><td data-label="Candidates">${Number(e.candidates)}</td><td data-label="Votes">${Number(e.votes).toLocaleString()}</td><td data-label="Actions"><div class="table-actions"><button onclick="openElectionDetail(${Number(e.id)})" title="View"><i data-lucide="eye" style="width:14px;height:14px"></i></button><button onclick="showToast('Edit form wired in Phase 6.','info')" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteElectionModal(${Number(e.id)})" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
+  const tbody = $('#adminElectionsTable');
+  if (!tbody) return;
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:1.5rem">No elections found.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = filtered.map((e) => {
+    const canEdit = e.status === 'upcoming';
+    const canActivate = e.status === 'upcoming';
+    const canClose = e.status === 'active';
+    const canPublish = e.status === 'closed';
+    const canDelete = e.status === 'upcoming' && Number(e.votes || 0) === 0;
+    return `<tr>
+      <td class="font-medium td-primary" data-label="Election">${esc(e.title)}</td>
+      <td data-label="Status">${getStatusBadge(e.status)}</td>
+      <td class="text-sm" data-label="Start">${esc(formatDateTime(e.startDate))}</td>
+      <td class="text-sm" data-label="End">${esc(formatDateTime(e.endDate))}</td>
+      <td data-label="Candidates">${Number(e.candidates)}</td>
+      <td data-label="Votes">${Number(e.votes).toLocaleString()}</td>
+      <td data-label="Actions"><div class="table-actions">
+        <button onclick="openElectionDetail(${Number(e.id)})" title="View"><i data-lucide="eye" style="width:14px;height:14px"></i></button>
+        ${canEdit ? `<button onclick="openEditElectionModal(${Number(e.id)})" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button>` : ''}
+        ${canActivate ? `<button onclick="handleActivateElection(${Number(e.id)})" title="Activate Election" style="color:var(--success)"><i data-lucide="play-circle" style="width:14px;height:14px"></i></button>` : ''}
+        ${canClose ? `<button onclick="handleCloseElection(${Number(e.id)})" title="Close Election" style="color:var(--warning)"><i data-lucide="stop-circle" style="width:14px;height:14px"></i></button>` : ''}
+        ${canPublish ? `<button onclick="handlePublishFromTable(${Number(e.id)})" title="Publish Results" style="color:var(--purple)"><i data-lucide="globe" style="width:14px;height:14px"></i></button>` : ''}
+        ${canDelete ? `<button class="danger-btn" onclick="openDeleteElectionModal(${Number(e.id)})" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button>` : ''}
+      </div></td>
+    </tr>`;
+  }).join('');
   setTimeout(() => lucide.createIcons(), 50);
 }
+
 function openCreateElectionModal() {
-  $('#elName').value = ''; $('#elDesc').value = ''; $$('.el-pos-cb').forEach((cb) => { cb.checked = false; }); $('#elStart').value = ''; $('#elEnd').value = '';
-  $('#elType').value = state.electionDefaults.type;
+  $('#elEditId').value = '';
+  $('#elModalTitle').textContent = 'Create Election';
+  $('#elModalSub').textContent = 'Set up a new election with positions and schedule.';
+  $('#elModalSubmitBtn').innerHTML = '<i data-lucide="plus" style="width:16px;height:16px"></i> Create Election';
+  $('#elName').value = '';
+  $('#elDesc').value = '';
+  $$('.el-pos-cb').forEach((cb) => { cb.checked = false; cb.disabled = false; });
+  $('#elCustomPositions').value = '';
+  $('#elStart').value = '';
+  $('#elEnd').value = '';
+  $('#elType').value = state.electionDefaults.type || 'General';
   openModal('modalCreateElection');
+  setTimeout(() => lucide.createIcons(), 50);
 }
-function createElection(ev) {
+
+function openEditElectionModal(id) {
+  const e = elections.find((x) => x.id === id);
+  if (!e) return;
+  if (e.status !== 'upcoming') {
+    showToast('Only upcoming elections can be edited.', 'error');
+    return;
+  }
+  $('#elEditId').value = String(e.id);
+  $('#elModalTitle').textContent = 'Edit Election';
+  $('#elModalSub').textContent = 'Update schedule, details, or add extra positions.';
+  $('#elModalSubmitBtn').innerHTML = '<i data-lucide="save" style="width:16px;height:16px"></i> Save Changes';
+  $('#elName').value = e.title;
+  $('#elDesc').value = e.description || '';
+  $('#elType').value = e.electionType || 'General';
+  $('#elStart').value = toDatetimeLocalValue(e.startDate);
+  $('#elEnd').value = toDatetimeLocalValue(e.endDate);
+  const existing = new Set((e.posList || []).map((p) => p.toLowerCase()));
+  $$('.el-pos-cb').forEach((cb) => {
+    const has = existing.has(cb.value.toLowerCase());
+    cb.checked = has;
+    cb.disabled = has;
+  });
+  $('#elCustomPositions').value = '';
+  openModal('modalCreateElection');
+  setTimeout(() => lucide.createIcons(), 50);
+}
+
+async function createElection(ev) {
   ev.preventDefault();
+  const editId = $('#elEditId').value ? parseInt($('#elEditId').value, 10) : null;
   const name = $('#elName').value.trim();
-  if (!name) { showToast('Enter election name.', 'error'); return; }
-  const positions = Array.from($$('.el-pos-cb')).filter((cb) => cb.checked).map((cb) => cb.value);
-  if (!positions.length) { showToast('Select at least one position.', 'error'); return; }
-  const startVal = $('#elStart').value; let endDate = $('#elEnd').value;
-  if (!endDate && startVal) { const d = new Date(startVal); d.setDate(d.getDate() + state.electionDefaults.durationDays); endDate = d.toISOString().slice(0, 16); }
-  if (startVal && endDate && new Date(endDate) <= new Date(startVal)) { showToast('End date & time must be after the start.', 'error'); return; }
-  elections.push({ id: nextElectionId++, title: name, status: 'upcoming', description: $('#elDesc').value.trim(), startDate: startVal || 'TBD', endDate: endDate || 'TBD', candidates: 0, votes: 0, eligible: 0, progress: 0, posList: positions });
-  closeModal('modalCreateElection'); showToast(`Election "${name}" created.`, 'success'); renderAdminElectionsTable();
+  const desc = $('#elDesc').value.trim();
+  const electionType = $('#elType').value;
+  const startVal = $('#elStart').value;
+  let endVal = $('#elEnd').value;
+
+  if (!name || !startVal) { showToast('Enter election name and start date/time.', 'error'); return; }
+  if (!endVal) {
+    const d = new Date(startVal);
+    d.setDate(d.getDate() + (Number(state.electionDefaults.durationDays) || 7));
+    endVal = toDatetimeLocalValue(d.toISOString());
+  }
+  const startIso = new Date(startVal).toISOString();
+  const endIso = new Date(endVal).toISOString();
+  if (new Date(endIso) <= new Date(startIso)) {
+    showToast('End date & time must be after the start.', 'error');
+    return;
+  }
+
+  const checkedPos = Array.from($$('.el-pos-cb')).filter((cb) => cb.checked && !cb.disabled).map((cb) => cb.value);
+  const customPos = $('#elCustomPositions').value.split(',').map((s) => s.trim()).filter(Boolean);
+  const newPositions = [...new Set([...checkedPos, ...customPos])];
+
+  const btn = $('#elModalSubmitBtn');
+  setButtonLoading(btn, true, 'Saving...');
+  try {
+    if (editId) {
+      const existing = elections.find((x) => x.id === editId);
+      const existingLower = new Set((existing?.posList || []).map((p) => p.toLowerCase()));
+      const addPositions = newPositions.filter((p) => !existingLower.has(p.toLowerCase()));
+      await window.dvApi.adminUpdateElection(editId, {
+        title: name,
+        description: desc,
+        electionType,
+        startAt: startIso,
+        endAt: endIso,
+        addPositions,
+        nextSortOrder: (existing?.posList?.length || 0) + 1
+      });
+      showToast(`Election "${name}" updated.`, 'success');
+    } else {
+      if (!newPositions.length) {
+        showToast('Select or type at least one position.', 'error');
+        setButtonLoading(btn, false);
+        return;
+      }
+      await window.dvApi.adminCreateElection({
+        title: name,
+        description: desc,
+        electionType,
+        startAt: startIso,
+        endAt: endIso,
+        positions: newPositions
+      });
+      showToast(`Election "${name}" created.`, 'success');
+    }
+    closeModal('modalCreateElection');
+    await loadAdminData(true);
+    renderAdminElectionsTable();
+    populateAdminElectionSelects();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to save election.'), 'error');
+  } finally {
+    setButtonLoading(btn, false);
+  }
 }
+
+async function handleActivateElection(id) {
+  try {
+    await window.dvApi.adminActivateElection(id);
+    showToast('Election activated! Eligible students can now vote.', 'success');
+    await loadAdminData(true);
+    renderAdminElectionsTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to activate election.'), 'error');
+  }
+}
+
+async function handleCloseElection(id) {
+  try {
+    await window.dvApi.adminCloseElection(id);
+    showToast('Election closed.', 'success');
+    await loadAdminData(true);
+    renderAdminElectionsTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to close election.'), 'error');
+  }
+}
+
+async function handlePublishFromTable(id) {
+  try {
+    await window.dvApi.adminPublishResults(id);
+    showToast('Results published!', 'success');
+    await loadAdminData(true);
+    renderAdminElectionsTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to publish results.'), 'error');
+  }
+}
+
 function openDeleteElectionModal(id) {
   const e = elections.find((el) => el.id === id);
   $('#deleteElectionId').value = id;
   $('#deleteElectionTitle').textContent = `Delete "${e ? e.title : 'Election'}"?`;
   openModal('modalDeleteElection');
 }
-function confirmDeleteElection() {
+
+async function confirmDeleteElection() {
   const id = parseInt($('#deleteElectionId').value, 10);
-  elections = elections.filter((e) => e.id !== id);
-  candidates = candidates.filter((c) => c.electionId !== id);
-  closeModal('modalDeleteElection'); showToast('Election deleted.', 'success'); renderAdminElectionsTable();
+  const e = elections.find((x) => x.id === id);
+  try {
+    await window.dvApi.adminDeleteElection(id, e ? e.title : '');
+    closeModal('modalDeleteElection');
+    showToast('Election deleted.', 'success');
+    await loadAdminData(true);
+    renderAdminElectionsTable();
+  } catch (err) {
+    closeModal('modalDeleteElection');
+    showToast(friendlyError(err, 'Unable to delete election.'), 'error');
+  }
 }
+
+/* ===== ADMIN: CANDIDATES MANAGEMENT ===== */
 function renderAdminCandidatesTable() {
+  populateAdminElectionSelects();
   const q = ($('#candidateSearch') ? $('#candidateSearch').value : '').toLowerCase();
-  const filtered = candidates.filter((c) => !q || c.name.toLowerCase().includes(q) || c.dept.toLowerCase().includes(q) || c.position.toLowerCase().includes(q));
-  $('#adminCandidatesTable').innerHTML = filtered.map((c) => `<tr><td class="td-primary" data-label="Candidate"><div style="display:flex;align-items:center;gap:0.5rem"><img src="${candPhotoUrl(c, 64)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover"><span class="font-medium">${esc(c.name)}</span></div></td><td data-label="Position">${esc(c.position)}</td><td data-label="Department">${esc(c.dept)}</td><td class="text-sm" data-label="Year">${esc(c.year)}</td><td data-label="Status"><span class="badge badge-success">Approved</span></td><td data-label="Actions"><div class="table-actions"><button onclick="editCandidate(${Number(c.id)})" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteCandidateModal(${Number(c.id)})" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
+  const elFilter = $('#candElectionFilter') ? $('#candElectionFilter').value : '';
+  const elMap = new Map(elections.map((e) => [e.id, e.title]));
+  const filtered = candidates.filter((c) => {
+    if (elFilter && String(c.electionId) !== elFilter) return false;
+    if (q && !c.name.toLowerCase().includes(q) && !c.dept.toLowerCase().includes(q) && !c.position.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const tbody = $('#adminCandidatesTable');
+  if (!tbody) return;
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:1.5rem">No candidates found.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = filtered.map((c) => `<tr><td class="td-primary" data-label="Candidate"><div style="display:flex;align-items:center;gap:0.5rem"><img src="${candPhotoUrl(c)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover"><div><div class="font-medium">${esc(c.name)}</div><div class="text-xs text-muted">${esc(elMap.get(c.electionId) || '')}</div></div></div></td><td data-label="Position">${esc(c.position)}</td><td data-label="Department">${esc(c.dept)}</td><td class="text-sm" data-label="Year">${esc(c.year)}</td><td data-label="Status"><span class="badge badge-success">Active</span></td><td data-label="Actions"><div class="table-actions"><button onclick="editCandidate(${Number(c.id)})" title="Edit"><i data-lucide="edit" style="width:14px;height:14px"></i></button><button class="danger-btn" onclick="openDeleteCandidateModal(${Number(c.id)})" title="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button></div></td></tr>`).join('');
   setTimeout(() => lucide.createIcons(), 50);
 }
+
 function openCandidateModal(editId) {
-  candPendingPhoto = null;
+  candPendingFile = null;
   const sel = $('#candElection');
   sel.innerHTML = '<option value="">Select</option>' + elections.map((e) => `<option value="${Number(e.id)}">${esc(e.title)}</option>`).join('');
-  sel.onchange = () => { const eid = parseInt(sel.value, 10); const el = elections.find((e) => e.id === eid); $('#candPosition').innerHTML = '<option value="">Select</option>' + (el ? el.posList.map((p) => `<option>${esc(p)}</option>`).join('') : ''); };
-  if (editId) { const c = candidates.find((x) => x.id === editId); if (!c) return; $('#candidateModalTitle').textContent = 'Edit Candidate'; $('#candidateModalSub').textContent = 'Update candidate details.'; $('#candEditId').value = editId; $('#candName').value = c.name; $('#candDept').value = c.dept; $('#candYear').value = c.year; $('#candDesc').value = c.desc; $('#candPhotoPreview').src = candPhotoUrl(c, 96); sel.value = c.electionId; sel.onchange(); $('#candPosition').value = c.position; }
-  else { $('#candidateModalTitle').textContent = 'Add Candidate'; $('#candidateModalSub').textContent = 'Fill in the candidate details below.'; $('#candEditId').value = ''; $('#candName').value = ''; $('#candDept').value = ''; $('#candYear').value = ''; $('#candDesc').value = ''; $('#candPhotoPreview').src = initialsAvatar('New Candidate', '#0B1F3A'); $('#candPosition').innerHTML = '<option value="">Select election first</option>'; }
+  sel.onchange = () => {
+    const eid = parseInt(sel.value, 10);
+    const el = elections.find((e) => e.id === eid);
+    const posList = el && el.positions ? el.positions : [];
+    $('#candPosition').innerHTML = '<option value="">Select</option>' + posList.map((p) => `<option value="${Number(p.id)}">${esc(p.title)}</option>`).join('');
+  };
+  if (editId) {
+    const c = candidates.find((x) => x.id === editId);
+    if (!c) return;
+    $('#candidateModalTitle').textContent = 'Edit Candidate';
+    $('#candidateModalSub').textContent = 'Update candidate details.';
+    $('#candEditId').value = String(editId);
+    $('#candName').value = c.name;
+    ensureSelectOption($('#candDept'), c.dept);
+    ensureSelectOption($('#candYear'), c.year);
+    $('#candDesc').value = c.desc || '';
+    $('#candPhotoPreview').src = candPhotoUrl(c);
+    sel.value = String(c.electionId);
+    sel.onchange();
+    $('#candPosition').value = String(c.positionId);
+  } else {
+    $('#candidateModalTitle').textContent = 'Add Candidate';
+    $('#candidateModalSub').textContent = 'Fill in the candidate details below.';
+    $('#candEditId').value = '';
+    $('#candName').value = '';
+    $('#candDept').value = '';
+    $('#candYear').value = '';
+    $('#candDesc').value = '';
+    $('#candPhotoPreview').src = initialsAvatar('New Candidate', '#0B1F3A');
+    $('#candPosition').innerHTML = '<option value="">Select election first</option>';
+  }
   openModal('modalCandidate');
 }
+
+function ensureSelectOption(selectEl, value) {
+  if (!selectEl || !value) return;
+  if (!Array.from(selectEl.options).some((o) => o.value === value || o.text === value)) {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = value;
+    selectEl.appendChild(opt);
+  }
+  selectEl.value = value;
+}
+
 function handleCandidatePhotoUpload(ev) {
-  const file = ev.target.files && ev.target.files[0]; if (!file) return;
-  if (!file.type.startsWith('image/')) { showToast('Please choose an image file.', 'error'); return; }
+  const input = ev.target;
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!allowed.includes(file.type)) { showToast('Please choose a JPG, PNG, or WebP image.', 'error'); input.value = ''; return; }
+  if (file.size > 2 * 1024 * 1024) { showToast('Candidate photo must be 2 MB or smaller.', 'error'); input.value = ''; return; }
+  candPendingFile = file;
   const reader = new FileReader();
-  reader.onload = (e) => { candPendingPhoto = e.target.result; $('#candPhotoPreview').src = candPendingPhoto; };
+  reader.onload = (e) => { $('#candPhotoPreview').src = e.target.result; };
   reader.readAsDataURL(file);
 }
+
 function editCandidate(id) { openCandidateModal(id); }
-function saveCandidate(ev) {
-  ev.preventDefault(); const editId = $('#candEditId').value;
-  const data = { name: $('#candName').value.trim(), dept: $('#candDept').value, year: $('#candYear').value, position: $('#candPosition').value, electionId: parseInt($('#candElection').value, 10), desc: $('#candDesc').value.trim() };
-  if (!data.name || !data.dept || !data.year || !data.position || !data.electionId) { showToast('Fill all required fields.', 'error'); return; }
-  if (editId) { const c = candidates.find((x) => x.id === parseInt(editId, 10)); if (c) { Object.assign(c, data); if (candPendingPhoto) c.photoData = candPendingPhoto; } showToast('Candidate updated.', 'success'); }
-  else { data.id = nextCandId++; data.photo = 'cand' + data.id; if (candPendingPhoto) data.photoData = candPendingPhoto; candidates.push(data); showToast('Candidate added.', 'success'); }
-  closeModal('modalCandidate'); renderAdminCandidatesTable();
+
+async function saveCandidate(ev) {
+  ev.preventDefault();
+  const editId = $('#candEditId').value ? parseInt($('#candEditId').value, 10) : null;
+  const payload = {
+    name: $('#candName').value.trim(),
+    dept: $('#candDept').value,
+    year: $('#candYear').value,
+    positionId: parseInt($('#candPosition').value, 10),
+    electionId: parseInt($('#candElection').value, 10),
+    desc: $('#candDesc').value.trim()
+  };
+  if (!payload.name || !payload.dept || !payload.year || !payload.positionId || !payload.electionId) {
+    showToast('Fill all required fields.', 'error');
+    return;
+  }
+  const btn = ev.target.querySelector('button[type="submit"]');
+  setButtonLoading(btn, true, 'Saving...');
+  try {
+    if (candPendingFile) {
+      payload.photoUrl = await window.dvApi.uploadCandidatePhoto(candPendingFile, payload.electionId);
+    }
+    await window.dvApi.adminSaveCandidate(editId, payload);
+    candPendingFile = null;
+    closeModal('modalCandidate');
+    showToast(editId ? 'Candidate updated.' : 'Candidate added.', 'success');
+    await loadAdminData(true);
+    renderAdminCandidatesTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to save candidate.'), 'error');
+  } finally {
+    setButtonLoading(btn, false);
+  }
 }
+
 function openDeleteCandidateModal(id) { $('#deleteCandId').value = id; openModal('modalDelete'); }
-function confirmDeleteCandidate() { const id = parseInt($('#deleteCandId').value, 10); const c = candidates.find((x) => x.id === id); candidates = candidates.filter((x) => x.id !== id); closeModal('modalDelete'); showToast(`Candidate ${c ? c.name : ''} deleted.`, 'success'); renderAdminCandidatesTable(); }
-function renderAdminStudentsTable() {
+async function confirmDeleteCandidate() {
+  const id = parseInt($('#deleteCandId').value, 10);
+  const c = candidates.find((x) => x.id === id);
+  try {
+    await window.dvApi.adminDeleteCandidate(id, c ? c.name : '');
+    closeModal('modalDelete');
+    showToast(`Candidate ${c ? c.name : ''} deleted.`, 'success');
+    await loadAdminData(true);
+    renderAdminCandidatesTable();
+  } catch (err) {
+    closeModal('modalDelete');
+    showToast(friendlyError(err, 'Unable to delete candidate.'), 'error');
+  }
+}
+
+/* ===== ADMIN: STUDENTS & ELIGIBILITY ===== */
+function syncStudentFilterOptions() {
+  const deptSel = $('#filterDept');
+  const yearSel = $('#filterYear');
+  if (deptSel) {
+    const prev = deptSel.value;
+    const depts = [...new Set(students.map((s) => s.department).filter(Boolean))].sort();
+    deptSel.innerHTML = '<option value="">All Departments</option>' + depts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    if (prev && depts.includes(prev)) deptSel.value = prev;
+  }
+  if (yearSel) {
+    const prev = yearSel.value;
+    const years = [...new Set(students.map((s) => s.year).filter(Boolean))].sort();
+    yearSel.innerHTML = '<option value="">All Years</option>' + years.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+    if (prev && years.includes(prev)) yearSel.value = prev;
+  }
+}
+
+function getFilteredStudents(electionId) {
   const q = ($('#studentSearch') ? $('#studentSearch').value : '').toLowerCase();
   const fDept = $('#filterDept') ? $('#filterDept').value : '';
   const fYear = $('#filterYear') ? $('#filterYear').value : '';
   const fVoted = $('#filterVoted') ? $('#filterVoted').value : '';
   const fEligible = $('#filterEligible') ? $('#filterEligible').value : '';
-  const filtered = students.filter((s) => {
-    if (q && !s.name.toLowerCase().includes(q) && !s.id.toLowerCase().includes(q)) return false;
-    if (fDept && s.dept !== fDept) return false;
-    if (fYear && s.year !== fYear) return false;
-    if (fVoted === 'voted' && !s.voted) return false;
-    if (fVoted === 'not-voted' && s.voted) return false;
-    if (fEligible === 'yes' && !s.eligible) return false;
-    if (fEligible === 'no' && s.eligible) return false;
-    return true;
-  });
-  $('#adminStudentsTable').innerHTML = filtered.map((s) => `<tr><td class="font-medium td-sub">${esc(s.id)}</td><td class="td-primary" data-label="Name">${esc(s.name)}</td><td data-label="Department">${esc(s.dept)}</td><td data-label="Year">${esc(s.year)}</td><td data-label="Eligible">${s.eligible ? '<span class="badge badge-success">Yes</span>' : '<span class="badge badge-danger">No</span>'}</td><td data-label="Voting Status">${s.voted ? '<span class="badge badge-success">Voted</span>' : '<span class="badge badge-neutral">Not Voted</span>'}</td><td data-label="Ballot Secrecy"><span class="text-muted text-sm">Protected</span></td></tr>`).join('');
+
+  const eligSet = new Set(
+    state.adminData.eligibility
+      .filter((r) => Number(r.election_id) === Number(electionId))
+      .map((r) => r.student_id)
+  );
+  const profileByStudentId = new Map(
+    state.adminData.profiles.filter((p) => p.student_id).map((p) => [p.student_id, p])
+  );
+  const vsByUserId = new Map(
+    state.adminData.voterStatuses
+      .filter((v) => Number(v.election_id) === Number(electionId))
+      .map((v) => [v.user_id, v])
+  );
+
+  return students
+    .map((s) => {
+      const prof = profileByStudentId.get(s.student_id);
+      const vs = prof ? vsByUserId.get(prof.id) : null;
+      return {
+        ...s,
+        eligible: eligSet.has(s.student_id),
+        voteState: vs ? vs.state : 'not_started'
+      };
+    })
+    .filter((s) => {
+      if (q && !s.full_name.toLowerCase().includes(q) && !s.student_id.toLowerCase().includes(q)) return false;
+      if (fDept && s.department !== fDept) return false;
+      if (fYear && s.year !== fYear) return false;
+      if (fVoted === 'voted' && s.voteState !== 'voted') return false;
+      if (fVoted === 'voting' && s.voteState !== 'voting') return false;
+      if (fVoted === 'cancelled' && s.voteState !== 'cancelled') return false;
+      if (fVoted === 'not-voted' && s.voteState === 'voted') return false;
+      if (fEligible === 'yes' && !s.eligible) return false;
+      if (fEligible === 'no' && s.eligible) return false;
+      return true;
+    });
+}
+
+function renderAdminStudentsTable() {
+  populateAdminElectionSelects();
+  syncStudentFilterOptions();
+  const electionId = Number($('#studentElectionSelect')?.value || 0);
+  const filtered = getFilteredStudents(electionId);
+  const tbody = $('#adminStudentsTable');
+  if (!tbody) return;
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:1.5rem">No students match the current filter.</td></tr>';
+    return;
+  }
+  const stateBadge = {
+    voted: '<span class="badge badge-success">Voted</span>',
+    voting: '<span class="badge badge-warning">Voting</span>',
+    cancelled: '<span class="badge badge-danger">Cancelled</span>',
+    not_started: '<span class="badge badge-neutral">Not Voted</span>'
+  };
+  tbody.innerHTML = filtered.map((s) => {
+    const sidJson = esc(s.student_id);
+    const activeBadge = s.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-danger">Inactive</span>';
+    const eligBadge = s.eligible ? '<span class="badge badge-info">Eligible</span>' : '<span class="badge badge-neutral">No</span>';
+    return `<tr>
+      <td class="font-medium td-sub">${sidJson}</td>
+      <td class="td-primary" data-label="Name">${esc(s.full_name)}</td>
+      <td data-label="Department">${esc(s.department)}</td>
+      <td data-label="Year">${esc(s.year)}</td>
+      <td data-label="Roster">${activeBadge}</td>
+      <td data-label="Eligible & Status">${eligBadge} ${stateBadge[s.voteState] || stateBadge.not_started}</td>
+      <td data-label="Actions"><div class="table-actions">
+        <button data-sid="${sidJson}" data-active="${s.active ? '1' : '0'}" onclick="toggleStudentActiveBtn(this)" title="${s.active ? 'Deactivate Student' : 'Activate Student'}"><i data-lucide="${s.active ? 'user-x' : 'user-check'}" style="width:14px;height:14px"></i></button>
+        ${electionId ? `<button data-sid="${sidJson}" data-elig="${s.eligible ? '1' : '0'}" onclick="toggleStudentEligibilityBtn(this)" title="${s.eligible ? 'Remove Eligibility' : 'Grant Eligibility'}"><i data-lucide="${s.eligible ? 'minus-circle' : 'plus-circle'}" style="width:14px;height:14px"></i></button>` : ''}
+      </div></td>
+    </tr>`;
+  }).join('');
   setTimeout(() => lucide.createIcons(), 50);
 }
-function renderAdminResultsTable() {
-  const tableBody = $('#adminResultsTable');
-  if (!tableBody) return;
-  tableBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:1.5rem">Result management connects to live tallies in Phase 6/7.</td></tr>';
+
+async function toggleStudentActiveBtn(btn) {
+  const sid = btn.dataset.sid;
+  const nextActive = btn.dataset.active !== '1';
+  try {
+    await window.dvApi.adminSetStudentActive(sid, nextActive);
+    showToast(`Student ${sid} ${nextActive ? 'activated' : 'deactivated'}.`, 'success');
+    await loadAdminData(true);
+    renderAdminStudentsTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to update student status.'), 'error');
+  }
 }
-function publishResultsAction() { showToast('Result publishing is wired to the server in Phase 6.', 'info'); }
+
+async function toggleStudentEligibilityBtn(btn) {
+  const sid = btn.dataset.sid;
+  const electionId = Number($('#studentElectionSelect')?.value || 0);
+  if (!electionId) return;
+  const currentlyElig = btn.dataset.elig === '1';
+  try {
+    if (currentlyElig) {
+      await window.dvApi.adminRemoveEligibility(electionId, sid);
+      showToast(`Removed eligibility for ${sid}.`, 'info');
+    } else {
+      await window.dvApi.adminAssignEligibility(electionId, [sid]);
+      showToast(`Granted eligibility to ${sid}.`, 'success');
+    }
+    await loadAdminData(true);
+    renderAdminStudentsTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to update eligibility.'), 'error');
+  }
+}
+
+async function assignFilteredEligibility() {
+  const electionId = Number($('#studentElectionSelect')?.value || 0);
+  if (!electionId) { showToast('Create or select an election first.', 'error'); return; }
+  const ids = getFilteredStudents(electionId).filter((s) => s.active).map((s) => s.student_id);
+  if (!ids.length) { showToast('No active students in the current filter.', 'error'); return; }
+  try {
+    const count = await window.dvApi.adminAssignEligibility(electionId, ids);
+    showToast(`Assigned eligibility to ${count} active student(s).`, 'success');
+    await loadAdminData(true);
+    renderAdminStudentsTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to assign eligibility.'), 'error');
+  }
+}
+
+async function assignAllActiveEligibility() {
+  const electionId = Number($('#studentElectionSelect')?.value || 0);
+  if (!electionId) { showToast('Create or select an election first.', 'error'); return; }
+  const ids = students.filter((s) => s.active).map((s) => s.student_id);
+  if (!ids.length) { showToast('No active students found.', 'error'); return; }
+  try {
+    const count = await window.dvApi.adminAssignEligibility(electionId, ids);
+    showToast(`Assigned eligibility to all ${count} active student(s).`, 'success');
+    await loadAdminData(true);
+    renderAdminStudentsTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to assign eligibility.'), 'error');
+  }
+}
+
+/* ===== ADMIN: VOTING MONITOR ===== */
+function formatRemaining(endIso) {
+  const diff = new Date(endIso).getTime() - Date.now();
+  if (isNaN(diff) || diff <= 0) return 'Ended';
+  const hrs = Math.floor(diff / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  const secs = Math.floor((diff % 60000) / 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+}
+
+async function refreshAdminMonitor() {
+  await loadAdminData(true);
+  populateAdminElectionSelects();
+  const electionId = Number($('#monitorElectionSelect')?.value || 0);
+  const e = elections.find((x) => x.id === electionId) || elections[0];
+  if (!e) {
+    if ($('#monitorElectionTitle')) $('#monitorElectionTitle').textContent = 'No elections available';
+    return;
+  }
+  $('#monitorElectionTitle').textContent = e.title;
+  const badge = $('#monitorStatusBadge');
+  if (badge) {
+    badge.className = e.status === 'active' ? 'badge badge-success badge-dot badge-pulse' : 'badge badge-neutral';
+    badge.textContent = e.status.toUpperCase();
+  }
+  $('#monitorVotesCast').textContent = Number(e.votes || 0).toLocaleString();
+  $('#monitorEligible').textContent = Number(e.eligible || 0).toLocaleString();
+  $('#monitorTurnout').textContent = `${Number(e.progress || 0)}%`;
+  $('#monitorRemaining').textContent = e.status === 'active' ? formatRemaining(e.endDate) : e.status.toUpperCase();
+  $('#monitorProgressBar').style.width = `${Math.min(100, Number(e.progress || 0))}%`;
+
+  const profMap = new Map(state.adminData.profiles.map((p) => [p.id, p]));
+  const cancelled = state.adminData.voterStatuses.filter((v) => Number(v.election_id) === e.id && v.state === 'cancelled');
+  const events = state.adminData.proctoringEvents.filter((ev) => Number(ev.election_id) === e.id).slice(0, 20);
+
+  const alertsEl = $('#monitorAlertsList');
+  if (!alertsEl) return;
+  if (!cancelled.length && !events.length) {
+    alertsEl.innerHTML = '<p class="text-sm text-muted">No session alerts or cancelled sessions recorded for this election.</p>';
+    return;
+  }
+
+  let html = '';
+  if (cancelled.length) {
+    html += '<div style="margin-bottom:1rem"><div class="text-sm font-semibold" style="margin-bottom:0.5rem;color:var(--danger)">Cancelled Voting Sessions</div>';
+    html += cancelled.map((v) => {
+      const p = profMap.get(v.user_id);
+      const label = p ? `${p.full_name} (${p.student_id || p.email})` : v.user_id;
+      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.625rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap"><div><div class="text-sm font-semibold">${esc(label)}</div><div class="text-xs text-muted">Reason: ${esc(v.cancel_reason || 'Session cancelled')} &bull; ${esc(formatDateTime(v.updated_at))}</div></div><button class="btn btn-outline btn-sm" data-eid="${Number(e.id)}" data-uid="${esc(v.user_id)}" data-label="${esc(label)}" onclick="openResetVoterModal(this)">Reset Voter</button></div>`;
+    }).join('');
+    html += '</div>';
+  }
+  if (events.length) {
+    html += '<div class="text-sm font-semibold" style="margin-bottom:0.5rem">Recent Session Events</div>';
+    html += events.map((ev) => {
+      const p = profMap.get(ev.user_id);
+      const who = p ? (p.student_id || p.full_name) : 'Student';
+      return `<div style="display:flex;justify-content:space-between;gap:0.5rem;padding:0.4rem 0;border-bottom:1px solid var(--border);font-size:0.8125rem"><span><strong>${esc(who)}</strong> — ${esc(ev.event_type)}</span><span class="text-muted">${esc(formatDateTime(ev.at))}</span></div>`;
+    }).join('');
+  }
+  alertsEl.innerHTML = html;
+}
+
+function openResetVoterModal(btn) {
+  $('#resetVoterElectionId').value = btn.dataset.eid;
+  $('#resetVoterUserId').value = btn.dataset.uid;
+  $('#resetVoterDesc').textContent = `Allow ${btn.dataset.label} to restart voting. This requires a reason and is audit logged.`;
+  $('#resetVoterReason').value = '';
+  openModal('modalResetVoter');
+}
+
+async function submitResetVoter(ev) {
+  ev.preventDefault();
+  const electionId = parseInt($('#resetVoterElectionId').value, 10);
+  const userId = $('#resetVoterUserId').value;
+  const reason = $('#resetVoterReason').value.trim();
+  if (reason.length < 3) { showToast('Enter a clear reason (at least 3 characters).', 'error'); return; }
+  try {
+    await window.dvApi.adminResetVoter(electionId, userId, reason);
+    closeModal('modalResetVoter');
+    showToast('Voter session reset and audit logged.', 'success');
+    await refreshAdminMonitor();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to reset voter.'), 'error');
+  }
+}
+
+/* ===== ADMIN: RESULTS MANAGEMENT ===== */
+let latestAdminLiveResults = [];
+
+async function renderAdminResultsTable() {
+  populateAdminElectionSelects();
+  const tbody = $('#adminResultsTable');
+  const btn = $('#publishResultsBtn');
+  if (!tbody) return;
+
+  const electionId = Number($('#adminResultsElectionSelect')?.value || 0);
+  const el = elections.find((x) => x.id === electionId);
+  if (!el) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:1.5rem">Select an election.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:1.5rem">Loading live tallies...</td></tr>';
+  try {
+    const rows = await window.dvApi.adminGetLiveResults(el.id);
+    latestAdminLiveResults = rows;
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:1.5rem">No candidates or positions found for this election.</td></tr>';
+    } else {
+      const grouped = new Map();
+      rows.forEach((r) => {
+        if (!grouped.has(r.position_id)) grouped.set(r.position_id, { title: r.position_title, items: [] });
+        grouped.get(r.position_id).items.push(r);
+      });
+      let html = '';
+      grouped.forEach((pos) => {
+        const sorted = [...pos.items].sort((a, b) => Number(b.vote_count) - Number(a.vote_count));
+        const total = sorted.reduce((s, c) => s + Number(c.vote_count || 0), 0);
+        const place = (i) => {
+          if (!sorted[i]) return '—';
+          const cnt = Number(sorted[i].vote_count || 0);
+          const pct = total > 0 ? Math.round((cnt / total) * 1000) / 10 : 0;
+          return `${esc(sorted[i].full_name)} (${cnt} · ${pct}%)`;
+        };
+        const statusBadge = el.status === 'published'
+          ? '<span class="badge badge-success">Published</span>'
+          : el.status === 'closed'
+            ? '<span class="badge badge-warning">Ready to Publish</span>'
+            : `<span class="badge badge-neutral">${esc(el.status)}</span>`;
+        html += `<tr><td class="font-medium td-primary" data-label="Position">${esc(pos.title)}</td><td data-label="Total Votes">${total.toLocaleString()}</td><td data-label="1st Place"><span class="badge badge-success">${place(0)}</span></td><td data-label="2nd Place">${place(1)}</td><td data-label="3rd Place">${place(2)}</td><td data-label="Turnout">${Number(el.progress || 0)}%</td><td data-label="Status">${statusBadge}</td></tr>`;
+      });
+      tbody.innerHTML = html;
+    }
+
+    if (btn) {
+      const alreadyPub = el.status === 'published';
+      btn.innerHTML = alreadyPub ? '<i data-lucide="check-circle" style="width:16px;height:16px"></i> Results Published' : '<i data-lucide="globe" style="width:16px;height:16px"></i> Publish Results';
+      btn.disabled = alreadyPub;
+      btn.style.opacity = alreadyPub ? '0.6' : '1';
+    }
+    setTimeout(() => lucide.createIcons(), 50);
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center" style="padding:1.5rem;color:var(--danger)">${esc(friendlyError(err, 'Unable to load tallies.'))}</td></tr>`;
+  }
+}
+
+async function publishResultsAction() {
+  const electionId = Number($('#adminResultsElectionSelect')?.value || 0);
+  if (!electionId) return;
+  try {
+    await window.dvApi.adminPublishResults(electionId);
+    showToast('Official results published!', 'success');
+    await loadAdminData(true);
+    await renderAdminResultsTable();
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to publish results. Ensure the election is closed and its end time has passed.'), 'error');
+  }
+}
+
+function exportAdminResultsCsv() {
+  if (!latestAdminLiveResults.length) {
+    showToast('No results loaded to export.', 'error');
+    return;
+  }
+  downloadExcelCsv(
+    'digital-vote-results.csv',
+    latestAdminLiveResults.map((r) => ({
+      Position: r.position_title,
+      Candidate: r.full_name,
+      Department: r.department_or_class,
+      Year: r.academic_year || '',
+      Votes: Number(r.vote_count || 0)
+    }))
+  );
+}
+
+/* ===== ADMIN: AUDIT LOGS, PROFILE & SETTINGS ===== */
 function renderAuditLogs() {
-  $('#auditLogsTable').innerHTML = auditLogs.map((l) => `<tr><td class="text-sm td-primary" data-label="Timestamp">${esc(l.time)}</td><td class="font-medium" data-label="Administrator">${esc(l.admin)}</td><td data-label="Action">${esc(l.action)}</td><td data-label="Module">${esc(l.module)}</td><td data-label="Status"><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${esc(l.status.toUpperCase())}</span></td></tr>`).join('');
+  const tbody = $('#auditLogsTable');
+  if (!tbody) return;
+  if (!auditLogs.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding:1.5rem">No audit logs recorded yet.</td></tr>';
+    return;
+  }
+  const profMap = new Map(state.adminData.profiles.map((p) => [p.id, p]));
+  tbody.innerHTML = auditLogs.map((l) => {
+    const actor = l.actor_id ? profMap.get(l.actor_id) : null;
+    const actorLabel = actor ? `${actor.full_name} (${l.actor_role})` : l.actor_role;
+    const badgeCls = l.status === 'success' ? 'badge-success' : l.status === 'blocked' ? 'badge-warning' : 'badge-danger';
+    return `<tr><td class="text-sm td-primary" data-label="Timestamp">${esc(formatDateTime(l.at))}</td><td class="font-medium" data-label="Actor">${esc(actorLabel)}</td><td data-label="Action">${esc(l.action)}</td><td data-label="Module">${esc(l.module)}</td><td data-label="Status"><span class="badge ${badgeCls}">${esc(String(l.status).toUpperCase())}</span></td></tr>`;
+  }).join('');
   setTimeout(() => lucide.createIcons(), 50);
 }
-function saveAdminProfile(ev) {
-  ev.preventDefault(); const name = $('#adminProfileName').value.trim(); if (!name) { showToast('Name is required.', 'error'); return; }
-  $('#profileDisplayName').textContent = name; $('#adminTopName').textContent = name; showToast('Profile updated.', 'success');
+
+async function saveAdminProfile(ev) {
+  ev.preventDefault();
+  const name = $('#adminProfileName').value.trim();
+  const phone = $('#adminProfilePhone').value.trim();
+  const department = $('#adminProfileDept').value.trim();
+  if (!name) { showToast('Name is required.', 'error'); return; }
+  const btn = ev.target.querySelector('button[type="submit"]');
+  setButtonLoading(btn, true, 'Saving...');
+  try {
+    const prefs = { ...(state.user?.preferences || {}), phone, department };
+    await window.dvApi.adminSaveProfile(name, prefs);
+    if (state.user) {
+      state.user.full_name = name;
+      state.user.preferences = prefs;
+    }
+    applyAdminIdentity();
+    showToast('Profile saved.', 'success');
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to update profile.'), 'error');
+  } finally {
+    setButtonLoading(btn, false);
+  }
 }
+
 async function submitChangePassword(ev) {
   ev.preventDefault();
   const cur = $('#pwCurrent').value; const nw = $('#pwNew').value; const cf = $('#pwConfirm').value;
@@ -1248,13 +2022,59 @@ async function submitChangePassword(ev) {
     setButtonLoading(btn, false);
   }
 }
-function saveElectionDefaults(ev) { ev.preventDefault(); state.electionDefaults.type = $('#defElType').value; state.electionDefaults.durationDays = parseInt($('#defElDuration').value, 10) || 7; closeModal('modalElectionDefaults'); showToast('Election defaults saved.', 'success'); }
-function saveNotificationPrefs(ev) { ev.preventDefault(); state.notifPrefs.email = $('#notifyEmail').checked; state.notifPrefs.inApp = $('#notifyInApp').checked; state.notifPrefs.resultsReady = $('#notifyResults').checked; closeModal('modalNotifications'); showToast('Notification preferences saved.', 'success'); }
-function runBackup() { showToast('Database backups are managed securely inside Supabase Dashboard.', 'info'); }
+
+async function saveElectionDefaults(ev) {
+  ev.preventDefault();
+  const val = {
+    type: $('#defElType').value,
+    durationDays: Math.min(60, Math.max(1, parseInt($('#defElDuration').value, 10) || 7))
+  };
+  try {
+    await window.dvApi.adminSaveSystemSetting('election_defaults', val);
+    state.electionDefaults = val;
+    closeModal('modalElectionDefaults');
+    showToast('Election defaults saved to database.', 'success');
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to save election defaults.'), 'error');
+  }
+}
+
+async function saveNotificationPrefs(ev) {
+  ev.preventDefault();
+  const val = {
+    email: $('#notifyEmail').checked,
+    inApp: $('#notifyInApp').checked,
+    resultsReady: $('#notifyResults').checked
+  };
+  try {
+    await window.dvApi.adminSaveSystemSetting('notif_prefs', val);
+    state.notifPrefs = val;
+    closeModal('modalNotifications');
+    showToast('Notification preferences saved.', 'success');
+  } catch (err) {
+    showToast(friendlyError(err, 'Unable to save preferences.'), 'error');
+  }
+}
 
 /* ===== MODALS & SHEETS ===== */
 function syncBodyLock() { document.body.classList.toggle('modal-open', $$('.modal-overlay.open').length > 0); }
-function openModal(id) { const m = $(`#${id}`); if (!m) return; m.classList.add('open'); syncBodyLock(); const sheet = m.querySelector('.modal'); if (sheet) { sheet.style.transform = ''; sheet.style.transition = ''; } }
+function openModal(id) {
+  const m = $(`#${id}`);
+  if (!m) return;
+  if (id === 'modalElectionDefaults') {
+    if ($('#defElType')) $('#defElType').value = state.electionDefaults.type || 'General';
+    if ($('#defElDuration')) $('#defElDuration').value = String(state.electionDefaults.durationDays || 7);
+  }
+  if (id === 'modalNotifications') {
+    if ($('#notifyEmail')) $('#notifyEmail').checked = Boolean(state.notifPrefs.email);
+    if ($('#notifyInApp')) $('#notifyInApp').checked = Boolean(state.notifPrefs.inApp);
+    if ($('#notifyResults')) $('#notifyResults').checked = Boolean(state.notifPrefs.resultsReady);
+  }
+  m.classList.add('open');
+  syncBodyLock();
+  const sheet = m.querySelector('.modal');
+  if (sheet) { sheet.style.transform = ''; sheet.style.transition = ''; }
+}
 function closeModal(id) { const m = $(`#${id}`); if (!m) return; m.classList.remove('open'); syncBodyLock(); }
 document.addEventListener('click', (e) => { if (e.target.classList.contains('modal-overlay') && e.target.classList.contains('open')) closeModal(e.target.id); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $$('.modal-overlay.open').forEach((m) => closeModal(m.id)); });
@@ -1278,31 +2098,127 @@ function downloadExcelCsv(filename, rows) {
   const link = document.createElement('a'); link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
   showToast(`${filename} downloaded.`, 'success');
 }
-function exportCandidatesExcel() { downloadExcelCsv('digital-vote-candidates.csv', candidates.map((c) => ({ Name: c.name, Department: c.dept, Year: c.year, Election: elections.find((e) => e.id === c.electionId)?.title || c.electionId, Position: c.position, Description: c.desc || '' }))); }
+function exportCandidatesExcel() {
+  downloadExcelCsv('digital-vote-candidates.csv', candidates.map((c) => ({
+    Name: c.name,
+    Department: c.dept,
+    Year: c.year,
+    Election: elections.find((e) => e.id === c.electionId)?.title || c.electionId,
+    Position: c.position,
+    Description: c.desc || ''
+  })));
+}
+
+function validateSpreadsheetFile(file) {
+  if (!file) return false;
+  if (file.size > 2 * 1024 * 1024) { showToast('File too large (max 2 MB).', 'error'); return false; }
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (!['xlsx', 'xls', 'csv'].includes(ext)) { showToast('Only .xlsx, .xls, or .csv files are allowed.', 'error'); return false; }
+  return true;
+}
+
 function importCandidatesExcel(ev) {
-  const file = ev.target.files && ev.target.files[0]; if (!file) return;
-  if (file.size > 2 * 1024 * 1024) { showToast('File too large (max 2 MB).', 'error'); return; }
+  const input = ev.target;
+  const file = input && input.files && input.files[0];
+  if (!validateSpreadsheetFile(file)) { if (input) input.value = ''; return; }
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
       const wb = XLSX.read(e.target.result, { type: 'array' });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-      if (!rows.length) { showToast('No data found.', 'error'); return; }
-      let imported = 0;
+      if (!rows.length) { showToast('No data found in spreadsheet.', 'error'); return; }
+      const toInsert = [];
+      let skipped = 0;
       rows.forEach((row) => {
-        const name = row.Name || row.name || row['Full Name'];
-        if (!name) return;
-        const el = elections.find((x) => x.title.toLowerCase() === String(row.Election || '').toLowerCase()) || elections[0];
-        candidates.push({ id: nextCandId++, name: String(name), dept: String(row.Department || 'General'), year: String(row.Year || '3rd Year'), position: String(row.Position || 'Member'), electionId: el ? el.id : 1, desc: String(row.Description || ''), photo: 'imported-' + nextCandId });
-        imported++;
+        const name = String(row.Name || row.name || row['Full Name'] || '').trim();
+        const dept = String(row.Department || row.dept || '').trim();
+        const year = String(row.Year || row.year || '').trim();
+        const elTitle = String(row.Election || row.election || '').trim();
+        const posTitle = String(row.Position || row.position || '').trim();
+        const el = elections.find((x) => x.title.toLowerCase() === elTitle.toLowerCase());
+        const pos = el && el.positions ? el.positions.find((p) => p.title.toLowerCase() === posTitle.toLowerCase()) : null;
+        if (!name || !dept || !year || !el || !pos) {
+          skipped++;
+          return;
+        }
+        toInsert.push({
+          election_id: el.id,
+          position_id: pos.id,
+          full_name: name,
+          department_or_class: dept,
+          academic_year: year,
+          description: String(row.Description || row.description || row.Manifesto || '').trim()
+        });
       });
-      $('#candidateExcelInput').value = ''; renderAdminCandidatesTable(); showToast(`${imported} candidate(s) imported.`, 'success');
-    } catch (err) { console.error(err); showToast('Unable to read Excel file.', 'error'); }
+      if (!toInsert.length) {
+        showToast('No valid rows matched existing elections/positions. Required columns: Name, Department, Year, Election, Position.', 'error');
+        return;
+      }
+      await window.dvApi.adminInsertCandidatesBatch(toInsert);
+      showToast(`${toInsert.length} candidate(s) imported${skipped ? ` (${skipped} skipped)` : ''}.`, 'success');
+      await loadAdminData(true);
+      renderAdminCandidatesTable();
+    } catch (err) {
+      showToast(friendlyError(err, 'Unable to import candidates file.'), 'error');
+    } finally {
+      input.value = '';
+    }
   };
   reader.readAsArrayBuffer(file);
 }
-function exportStudentsExcel() { downloadExcelCsv('digital-vote-students.csv', students.map((s) => ({ 'Student ID': s.id, Name: s.name, Department: s.dept, Year: s.year, Eligible: s.eligible ? 'Yes' : 'No', 'Voting Status': s.voted ? 'Voted' : 'Not Voted' }))); }
-function importStudentsExcel() { showToast('Use scripts/import-students.mjs locally to create student Auth accounts safely.', 'info'); }
+
+function exportStudentsExcel() {
+  downloadExcelCsv('students-for-auth-import.csv', students.map((s) => ({
+    student_id: s.student_id,
+    full_name: s.full_name,
+    department: s.department,
+    year: s.year,
+    email: s.email,
+    active: s.active ? 'true' : 'false'
+  })));
+}
+
+function importStudentsExcel(ev) {
+  const input = ev.target;
+  const file = input && input.files && input.files[0];
+  if (!validateSpreadsheetFile(file)) { if (input) input.value = ''; return; }
+  const domain = (window.DV_CONFIG && window.DV_CONFIG.STUDENT_LOGIN_DOMAIN) || 'digitalvote.local';
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      if (!rows.length) { showToast('No data found in spreadsheet.', 'error'); return; }
+      const batch = [];
+      let skipped = 0;
+      rows.forEach((row) => {
+        const sid = String(row.student_id || row['Student ID'] || row.id || '').trim();
+        const name = String(row.full_name || row.Name || row['Full Name'] || '').trim();
+        const dept = String(row.department || row.Department || row.dept || '').trim();
+        const year = String(row.year || row.Year || '').trim();
+        if (!sid || !name || !dept || !year) { skipped++; return; }
+        const email = String(row.email || row.Email || `${sid.toLowerCase()}@${domain}`).trim().toLowerCase();
+        const rawActive = String(row.active ?? row.Active ?? 'true').trim().toLowerCase();
+        const active = !['false', 'no', '0'].includes(rawActive);
+        batch.push({ student_id: sid, full_name: name, department: dept, year, email, active });
+      });
+      if (!batch.length) {
+        showToast('No valid rows found. Required columns: student_id, full_name, department, year.', 'error');
+        return;
+      }
+      await window.dvApi.adminUpsertRosterBatch(batch);
+      downloadExcelCsv('students-for-auth-import.csv', batch);
+      showToast(`${batch.length} roster row(s) saved & prepared CSV downloaded. Run scripts/import-students.mjs locally to create Auth logins.`, 'success');
+      await loadAdminData(true);
+      renderAdminStudentsTable();
+    } catch (err) {
+      showToast(friendlyError(err, 'Unable to validate/import student roster.'), 'error');
+    } finally {
+      input.value = '';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
 
 /* ===== SESSION RESTORE & INIT ===== */
 async function restoreSessionOnLoad() {
@@ -1336,7 +2252,14 @@ async function restoreSessionOnLoad() {
   }
 }
 
-function renderAdminTables() { renderAdminElectionsTable(); renderAdminCandidatesTable(); renderAdminStudentsTable(); renderAuditLogs(); renderAdminResultsTable(); }
+function renderAdminTables() {
+  renderAdminDashboard();
+  renderAdminElectionsTable();
+  renderAdminCandidatesTable();
+  renderAdminStudentsTable();
+  renderAuditLogs();
+  renderAdminResultsTable();
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
   document.body.classList.add('show-tabbar');

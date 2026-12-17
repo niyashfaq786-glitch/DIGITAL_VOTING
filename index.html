@@ -5659,27 +5659,25 @@
               <div class="glass-solid admin-stat-card">
                 <div class="asc-top">
                   <div class="asc-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i
-                      data-lucide="graduation-cap" style="width:20px;height:20px"></i></div><span
-                    class="asc-change up"><i data-lucide="trending-up" style="width:12px;height:12px"></i> +12</span>
+                      data-lucide="graduation-cap" style="width:20px;height:20px"></i></div>
                 </div>
-                <div class="asc-value">1,250</div>
+                <div class="asc-value" id="adminTotalStudents">0</div>
                 <div class="asc-label">Total Students</div>
               </div>
               <div class="glass-solid admin-stat-card">
                 <div class="asc-top">
                   <div class="asc-icon" style="background:var(--success-bg);color:var(--success)"><i
-                      data-lucide="user-check" style="width:20px;height:20px"></i></div><span class="asc-change up"><i
-                      data-lucide="trending-up" style="width:12px;height:12px"></i> 98%</span>
+                      data-lucide="user-check" style="width:20px;height:20px"></i></div>
                 </div>
-                <div class="asc-value">1,225</div>
-                <div class="asc-label">Eligible Voters</div>
+                <div class="asc-value" id="adminEligibleStudents">0</div>
+                <div class="asc-label">Active Roster Students</div>
               </div>
               <div class="glass-solid admin-stat-card">
                 <div class="asc-top">
                   <div class="asc-icon" style="background:var(--purple-bg);color:var(--purple)"><i data-lucide="users"
                       style="width:20px;height:20px"></i></div>
                 </div>
-                <div class="asc-value" id="adminTotalCands">9</div>
+                <div class="asc-value" id="adminTotalCands">0</div>
                 <div class="asc-label">Total Candidates</div>
               </div>
             </div>
@@ -5689,7 +5687,7 @@
                   <div class="asc-icon" style="background:var(--warning-bg);color:var(--warning)"><i data-lucide="vote"
                       style="width:20px;height:20px"></i></div>
                 </div>
-                <div class="asc-value">2,840</div>
+                <div class="asc-value" id="adminTotalVotes">0</div>
                 <div class="asc-label">Votes Cast</div>
               </div>
               <div class="glass-solid admin-stat-card">
@@ -5697,25 +5695,25 @@
                   <div class="asc-icon" style="background:var(--success-bg);color:var(--success)"><i
                       data-lucide="percent" style="width:20px;height:20px"></i></div>
                 </div>
-                <div class="asc-value">81.1%</div>
-                <div class="asc-label">Voting Turnout</div>
+                <div class="asc-value" id="adminTurnoutPct">0%</div>
+                <div class="asc-label">Overall Turnout</div>
               </div>
               <div class="glass-solid admin-stat-card">
                 <div class="asc-top">
                   <div class="asc-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i
                       data-lucide="check-circle" style="width:20px;height:20px"></i></div>
                 </div>
-                <div class="asc-value" id="adminActiveElections">2</div>
+                <div class="asc-value" id="adminActiveElections">0</div>
                 <div class="asc-label">Active Elections</div>
               </div>
             </div>
             <div class="admin-chart-grid">
                 <div class="glass-solid admin-chart-card">
-                  <h3>Voting Activity</h3>
+                  <h3>Votes by Election</h3>
                   <div style="position:relative;height:260px"><canvas id="adminChartLine"></canvas></div>
                 </div>
                 <div class="glass-solid admin-chart-card">
-                  <h3>Turnout by Department</h3>
+                  <h3>Students by Department</h3>
                   <div style="position:relative;height:260px"><canvas id="adminChartBar"></canvas></div>
                 </div>
               </div>
@@ -5752,8 +5750,7 @@
               <div class="admin-toolbar">
                 <div class="admin-search"><input type="text"
                     placeholder="Search candidates..." id="candidateSearch" oninput="renderAdminCandidatesTable()"
-                    style="flex:1"><button class="btn btn-outline"><i data-lucide="search"
-                      style="width:16px;height:16px"></i></button></div>
+                    style="flex:1"><select id="candElectionFilter" onchange="renderAdminCandidatesTable()" style="width:auto;min-width:160px"><option value="">All Elections</option></select></div>
                 <div class="excel-actions">
                   <button class="btn btn-outline btn-sm"
                     onclick="document.getElementById('candidateExcelInput').click()"><i data-lucide="upload"
@@ -5785,27 +5782,20 @@
             <!-- Students -->
             <div class="admin-panel" id="admin-panel-students">
               <div class="filter-bar">
+                <select id="studentElectionSelect" onchange="renderAdminStudentsTable()" aria-label="Election for eligibility"></select>
                 <input type="text" placeholder="Search by name or ID..." id="studentSearch"
                   oninput="renderAdminStudentsTable()" style="flex:1;min-width:200px">
                 <select id="filterDept" onchange="renderAdminStudentsTable()">
                   <option value="">All Departments</option>
-                  <option>Computer Science</option>
-                  <option>Electronics Engineering</option>
-                  <option>Mechanical Engineering</option>
-                  <option>Civil Engineering</option>
-                  <option>Electrical and Electronics Engineering</option>
                 </select>
                 <select id="filterYear" onchange="renderAdminStudentsTable()">
                   <option value="">All Years</option>
-                  <option>2nd</option>
-                  <option>3rd</option>
-                  <option>4th</option>
-                  <option>5th</option>
-                  <option>6th</option>
                 </select>
                 <select id="filterVoted" onchange="renderAdminStudentsTable()">
-                  <option value="">All Status</option>
+                  <option value="">All Vote States</option>
                   <option value="voted">Voted</option>
+                  <option value="voting">Voting</option>
+                  <option value="cancelled">Cancelled</option>
                   <option value="not-voted">Not Voted</option>
                 </select>
                 <select id="filterEligible" onchange="renderAdminStudentsTable()">
@@ -5815,10 +5805,12 @@
                 </select>
               </div>
               <div class="admin-actions-row" style="margin-bottom:1.25rem">
+                <button class="btn btn-primary btn-sm" onclick="assignFilteredEligibility()"><i data-lucide="user-check" style="width:16px;height:16px"></i> Grant Eligibility to Filtered</button>
+                <button class="btn btn-outline btn-sm" onclick="assignAllActiveEligibility()"><i data-lucide="users" style="width:16px;height:16px"></i> Grant to All Active</button>
                 <button class="btn btn-outline btn-sm" onclick="document.getElementById('studentExcelInput').click()"><i
-                    data-lucide="upload" style="width:16px;height:16px"></i> Import Excel</button>
+                    data-lucide="upload" style="width:16px;height:16px"></i> Validate / Import Roster</button>
                 <button class="btn btn-outline btn-sm" onclick="exportStudentsExcel()"><i data-lucide="download"
-                    style="width:16px;height:16px"></i> Export CSV for Excel</button>
+                    style="width:16px;height:16px"></i> Export CSV for Script</button>
                 <input id="studentExcelInput" type="file" accept=".xlsx,.xls,.csv" class="hidden"
                   onchange="importStudentsExcel(event)">
               </div>
@@ -5830,9 +5822,9 @@
                       <th>Name</th>
                       <th>Department</th>
                       <th>Year</th>
-                      <th>Eligible</th>
-                      <th>Voting Status</th>
-                      <th>Ballot Secrecy</th>
+                      <th>Roster</th>
+                      <th>Eligible &amp; Status</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody id="adminStudentsTable"></tbody>
@@ -5841,49 +5833,56 @@
             </div>
             <!-- Monitor -->
             <div class="admin-panel" id="admin-panel-monitor">
+              <div class="admin-toolbar">
+                <select id="monitorElectionSelect" onchange="refreshAdminMonitor()" style="max-width:340px"></select>
+                <button class="btn btn-outline btn-sm" onclick="refreshAdminMonitor()"><i data-lucide="refresh-cw" style="width:16px;height:16px"></i> Refresh Now</button>
+              </div>
               <div class="glass-solid" style="padding:1.5rem;margin-bottom:1.25rem">
                 <div
                   style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.25rem">
                   <div>
-                    <h3 class="monitor-title">College Union Election
-                      2026
-                      <span class="badge badge-success badge-dot badge-pulse">LIVE</span>
+                    <h3 class="monitor-title"><span id="monitorElectionTitle">Select an election</span>
+                      <span id="monitorStatusBadge" class="badge badge-neutral">IDLE</span>
                     </h3>
-                    <p class="text-muted text-sm" style="margin-top:0.25rem">Real-time voting monitoring</p>
+                    <p class="text-muted text-sm" style="margin-top:0.25rem">Live voting monitor (auto-refreshes every 20s; counts only)</p>
                   </div><span class="text-sm text-muted" id="monitorTime"></span>
                 </div>
                 <div class="monitor-stats">
                   <div style="text-align:center">
-                    <div style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800">2,840</div>
+                    <div id="monitorVotesCast" style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800">0</div>
                     <div class="text-sm text-muted">Votes Cast</div>
                   </div>
                   <div style="text-align:center">
-                    <div style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800">3,500</div>
+                    <div id="monitorEligible" style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800">0</div>
                     <div class="text-sm text-muted">Eligible</div>
                   </div>
                   <div style="text-align:center">
-                    <div style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800;color:var(--success)">
-                      81.1%</div>
+                    <div id="monitorTurnout" style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800;color:var(--success)">0%</div>
                     <div class="text-sm text-muted">Turnout</div>
                   </div>
                   <div style="text-align:center">
-                    <div style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800;color:var(--warning)">
-                      02:14:32</div>
+                    <div id="monitorRemaining" style="font-family:var(--font-heading);font-size:1.75rem;font-weight:800;color:var(--warning)">—</div>
                     <div class="text-sm text-muted">Time Remaining</div>
                   </div>
                 </div>
                 <div class="ec-progress" style="height:10px">
-                  <div class="ec-progress-bar" style="width:81.1%"></div>
+                  <div class="ec-progress-bar" id="monitorProgressBar" style="width:0%"></div>
                 </div>
+              </div>
+              <div class="glass-solid" style="padding:1.5rem">
+                <h4 style="font-size:1rem;margin-bottom:1rem">Session &amp; Proctoring Alerts</h4>
+                <div id="monitorAlertsList"><p class="text-sm text-muted">No session alerts recorded.</p></div>
               </div>
             </div>
             <!-- Results Admin -->
             <div class="admin-panel" id="admin-panel-results-admin">
               <div class="admin-toolbar">
-                <h3 style="font-size:1.125rem">Result Management</h3>
+                <div class="admin-search" style="max-width:360px">
+                  <select id="adminResultsElectionSelect" onchange="renderAdminResultsTable()" style="flex:1"></select>
+                </div>
                 <div class="admin-actions-row"><button class="btn btn-outline btn-sm"
-                    onclick="showToast('Exporting PDF...','info')"><i data-lucide="file-text"
-                      style="width:16px;height:16px"></i> Export PDF</button><button class="btn btn-primary btn-sm"
+                    onclick="exportAdminResultsCsv()"><i data-lucide="download"
+                      style="width:16px;height:16px"></i> Export CSV</button><button class="btn btn-primary btn-sm"
                     id="publishResultsBtn" onclick="publishResultsAction()"><i data-lucide="globe"
                       style="width:16px;height:16px"></i> Publish Results</button></div>
               </div>
@@ -5940,24 +5939,24 @@
                   </div>
                   <div>
                     <h3 style="font-size:1.125rem" id="profileDisplayName">Election Admin</h3>
-                    <p class="text-muted text-sm">Administrator &bull; Last login: Today, 09:15 AM</p>
+                    <p class="text-muted text-sm" id="adminProfileMeta">Administrator</p>
                   </div>
                 </div>
                 <form onsubmit="saveAdminProfile(event)">
                   <div class="form-row" style="margin-bottom:1.25rem">
                     <div class="form-group" style="margin-bottom:0"><label>Full Name</label><input type="text"
-                        id="adminProfileName" value="Election Admin" required></div>
+                        id="adminProfileName" value="" required></div>
                     <div class="form-group" style="margin-bottom:0"><label>Email</label><input type="email"
-                        id="adminProfileEmail" value="admin@college.edu" required></div>
+                        id="adminProfileEmail" value="" disabled style="opacity:0.6"></div>
                   </div>
                   <div class="form-row" style="margin-bottom:1.25rem">
                     <div class="form-group" style="margin-bottom:0"><label>Phone</label><input type="tel"
-                        id="adminProfilePhone" value="+91 98765 43210"></div>
+                        id="adminProfilePhone" value="" placeholder="Optional contact phone"></div>
                     <div class="form-group" style="margin-bottom:0"><label>Role</label><input type="text"
                         value="Election Administrator" disabled style="opacity:0.6"></div>
                   </div>
                   <div class="form-group"><label>Department / Office</label><input type="text" id="adminProfileDept"
-                      value="Student Affairs Office"></div>
+                      value="" placeholder="e.g. Student Affairs Office"></div>
                   <div class="admin-actions-row" style="margin-top:1.5rem"><button type="submit"
                       class="btn btn-primary"><i data-lucide="save" style="width:16px;height:16px"></i> Save
                       Changes</button><button type="button" class="btn btn-outline"
@@ -6014,16 +6013,6 @@
                   </div>
                   <p class="text-sm text-muted">Manage email and in-app notification preferences.</p>
                 </div>
-                <div class="glass-solid" style="padding:1.25rem;cursor:pointer" onclick="runBackup()">
-                  <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem">
-                    <div
-                      style="width:40px;height:40px;border-radius:10px;background:var(--danger-bg);color:var(--danger);display:flex;align-items:center;justify-content:center">
-                      <i data-lucide="database" style="width:20px;height:20px"></i>
-                    </div>
-                    <h4 style="font-size:0.9375rem">Backup</h4>
-                  </div>
-                  <p class="text-sm text-muted">Create and manage system data backups.</p>
-                </div>
               </div>
             </div>
           </div>
@@ -6072,13 +6061,14 @@
               <button type="button" class="btn btn-outline btn-sm"
                 onclick="document.getElementById('candPhotoInput').click()"><i data-lucide="upload"
                   style="width:14px;height:14px"></i> Upload Photo</button>
-              <input type="file" id="candPhotoInput" accept="image/*" class="hidden"
+              <input type="file" id="candPhotoInput" accept="image/jpeg,image/png,image/webp" class="hidden"
                 onchange="handleCandidatePhotoUpload(event)">
             </div>
           </div>
           <div class="form-row">
             <div class="form-group"><label>Department *</label><select id="candDept" required>
                 <option value="">Select</option>
+                <option>Computer Science</option>
                 <option>Computer Hardware</option>
                 <option>Electronics</option>
                 <option>Mechanical</option>
@@ -6088,11 +6078,9 @@
               </select></div>
             <div class="form-group"><label>Year *</label><select id="candYear" required>
                 <option value="">Select</option>
+                <option>1st Year</option>
                 <option>2nd Year</option>
                 <option>3rd Year</option>
-                <option>4th Year</option>
-                <option>5th Year</option>
-                <option>6th Year</option>
               </select></div>
           </div>
           <div class="form-row">
@@ -6124,12 +6112,13 @@
             onclick="confirmDeleteCandidate()">Delete</button></div>
       </div>
     </div>
-    <!-- Create Election -->
+    <!-- Create / Edit Election -->
     <div class="modal-overlay" id="modalCreateElection">
       <div class="modal modal-lg">
-        <h3>Create Election</h3>
-        <p style="text-align:left;margin-bottom:1rem">Set up a new election with positions and schedule.</p>
+        <h3 id="elModalTitle">Create Election</h3>
+        <p id="elModalSub" style="text-align:left;margin-bottom:1rem">Set up an election with positions and schedule.</p>
         <form class="modal-form" onsubmit="createElection(event)">
+          <input type="hidden" id="elEditId" value="">
           <div class="form-group"><label>Election Name *</label><input type="text" id="elName" required
               placeholder="e.g. Department Council Election 2026"></div>
           <div class="form-group"><label>Description</label><textarea id="elDesc" rows="2"
@@ -6166,10 +6155,27 @@
               <label class="form-check"><input type="checkbox" class="el-pos-cb" value="PUC"> PUC</label>
             </div>
           </div>
+          <div class="form-group"><label>Additional / Custom Positions (comma-separated)</label><input type="text" id="elCustomPositions"
+              placeholder="e.g. Chairperson, Sports Secretary"></div>
           <div class="modal-actions" style="margin-top:1.5rem"><button type="button" class="btn btn-outline"
-              onclick="closeModal('modalCreateElection')">Cancel</button><button type="submit"
+              onclick="closeModal('modalCreateElection')">Cancel</button><button type="submit" id="elModalSubmitBtn"
               class="btn btn-primary"><i data-lucide="plus" style="width:16px;height:16px"></i> Create Election</button>
           </div>
+        </form>
+      </div>
+    </div>
+    <!-- Reset Cancelled Voter -->
+    <div class="modal-overlay center" id="modalResetVoter">
+      <div class="modal center">
+        <h3>Reset Voter Session</h3>
+        <p id="resetVoterDesc">Allow this student to restart voting. This action is recorded in the audit log.</p>
+        <form class="modal-form" onsubmit="submitResetVoter(event)" style="text-align:left">
+          <input type="hidden" id="resetVoterElectionId" value="">
+          <input type="hidden" id="resetVoterUserId" value="">
+          <div class="form-group"><label>Reason for Reset *</label><input type="text" id="resetVoterReason" required minlength="3" placeholder="e.g. Verified camera/network interruption in lab"></div>
+          <div class="modal-actions"><button type="button" class="btn btn-outline"
+              onclick="closeModal('modalResetVoter')">Cancel</button><button type="submit"
+              class="btn btn-primary">Confirm Reset</button></div>
         </form>
       </div>
     </div>
