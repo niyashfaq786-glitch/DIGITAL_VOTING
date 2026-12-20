@@ -5320,6 +5320,19 @@
         <p style="color:var(--text-muted)">Published results for completed elections.</p>
       </div>
       <div id="publicResultsContent"></div>
+      <div class="results-chart-section hidden" id="publicResultsChartsSection">
+        <h2>Analytics</h2>
+        <div class="chart-grid">
+          <div class="glass-solid chart-card">
+            <h3>Candidate Vote Breakdown</h3>
+            <div class="chart-wrap"><canvas id="publicChartBar"></canvas></div>
+          </div>
+          <div class="glass-solid chart-card">
+            <h3>Participation Overview</h3>
+            <div class="chart-wrap"><canvas id="publicChartDonut"></canvas></div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -5512,7 +5525,7 @@
         <p style="color:var(--text-muted)">Detailed breakdown of published election outcomes.</p>
       </div>
       <div id="resultsContent"></div>
-      <div class="results-chart-section">
+      <div class="results-chart-section hidden" id="studentResultsChartsSection">
         <h2>Analytics</h2>
         <div class="chart-grid">
           <div class="glass-solid chart-card">
@@ -5881,6 +5894,8 @@
                   <select id="adminResultsElectionSelect" onchange="renderAdminResultsTable()" style="flex:1"></select>
                 </div>
                 <div class="admin-actions-row"><button class="btn btn-outline btn-sm"
+                    onclick="renderAdminResultsTable()"><i data-lucide="refresh-cw"
+                      style="width:16px;height:16px"></i> Refresh</button><button class="btn btn-outline btn-sm"
                     onclick="exportAdminResultsCsv()"><i data-lucide="download"
                       style="width:16px;height:16px"></i> Export CSV</button><button class="btn btn-primary btn-sm"
                     id="publishResultsBtn" onclick="publishResultsAction()"><i data-lucide="globe"
@@ -5902,18 +5917,57 @@
                   <tbody id="adminResultsTable"></tbody>
                 </table>
               </div>
+              <div id="adminResultsLivePreview" style="margin-top:1.75rem"></div>
+              <div class="results-chart-section hidden" id="adminResultsChartsSection" style="padding-bottom:1rem">
+                <h2>Live Analytics Preview</h2>
+                <div class="chart-grid">
+                  <div class="glass-solid chart-card">
+                    <h3>Candidate Votes</h3>
+                    <div class="chart-wrap"><canvas id="adminResultsChartBar"></canvas></div>
+                  </div>
+                  <div class="glass-solid chart-card">
+                    <h3>Turnout Overview</h3>
+                    <div class="chart-wrap"><canvas id="adminResultsChartDonut"></canvas></div>
+                  </div>
+                </div>
+              </div>
             </div>
             <!-- Audit -->
             <div class="admin-panel" id="admin-panel-audit">
-              <h3 style="font-size:1.125rem;margin-bottom:1.25rem">Audit Logs</h3>
+              <div class="admin-toolbar">
+                <h3 style="font-size:1.125rem">Audit Logs</h3>
+                <div class="admin-actions-row">
+                  <button class="btn btn-outline btn-sm" onclick="refreshAuditLogs()"><i data-lucide="refresh-cw" style="width:16px;height:16px"></i> Refresh</button>
+                  <button class="btn btn-outline btn-sm" onclick="exportAuditLogsCsv()"><i data-lucide="download" style="width:16px;height:16px"></i> Export CSV</button>
+                </div>
+              </div>
+              <div class="filter-bar">
+                <input type="text" id="auditSearch" placeholder="Search action, actor, or record..." oninput="renderAuditLogs()" style="flex:1;min-width:200px">
+                <select id="auditModuleFilter" onchange="renderAuditLogs()">
+                  <option value="">All Modules</option>
+                </select>
+                <select id="auditRoleFilter" onchange="renderAuditLogs()">
+                  <option value="">All Roles</option>
+                  <option value="admin">Admin</option>
+                  <option value="student">Student</option>
+                  <option value="system">System</option>
+                </select>
+                <select id="auditStatusFilter" onchange="renderAuditLogs()">
+                  <option value="">All Status</option>
+                  <option value="success">Success</option>
+                  <option value="blocked">Blocked</option>
+                  <option value="failure">Failure</option>
+                </select>
+              </div>
               <div class="admin-table-wrap">
                 <table class="admin-table">
                   <thead>
                     <tr>
                       <th>Timestamp</th>
-                      <th>Administrator</th>
+                      <th>Actor</th>
                       <th>Action</th>
                       <th>Module</th>
+                      <th>Record</th>
                       <th>Status</th>
                     </tr>
                   </thead>
@@ -6012,6 +6066,17 @@
                     <h4 style="font-size:0.9375rem">Notifications</h4>
                   </div>
                   <p class="text-sm text-muted">Manage email and in-app notification preferences.</p>
+                </div>
+                <div class="glass-solid" style="padding:1.25rem;cursor:pointer"
+                  onclick="openModal('modalProctoringSettings')">
+                  <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem">
+                    <div
+                      style="width:40px;height:40px;border-radius:10px;background:rgba(15, 122, 85,0.1);color:var(--secondary);display:flex;align-items:center;justify-content:center">
+                      <i data-lucide="shield-alert" style="width:20px;height:20px"></i>
+                    </div>
+                    <h4 style="font-size:0.9375rem">Proctoring</h4>
+                  </div>
+                  <p class="text-sm text-muted">Configure optional on-device webcam proctoring, strict mode, and retention.</p>
                 </div>
               </div>
             </div>
@@ -6252,6 +6317,22 @@
               onclick="closeModal('modalNotifications')">Cancel</button><button type="submit"
               class="btn btn-primary">Save
               Preferences</button></div>
+        </form>
+      </div>
+    </div>
+    <!-- Proctoring Settings -->
+    <div class="modal-overlay" id="modalProctoringSettings">
+      <div class="modal">
+        <h3>Proctoring Settings</h3>
+        <p>Session proctoring is always active. Optional webcam checks run locally on the student's device (no video/audio is ever uploaded).</p>
+        <form class="modal-form" onsubmit="saveProctoringSettings(event)" style="text-align:left">
+          <label class="form-check" style="margin-bottom:0.75rem"><input type="checkbox" id="procWebcamEnabled"> Enable optional on-device webcam &amp; audio proctoring</label>
+          <label class="form-check" style="margin-bottom:0.75rem"><input type="checkbox" id="procStrictCancel"> Strict cancel mode (3-second countdown cancels voting session)</label>
+          <label class="form-check" style="margin-bottom:1.25rem"><input type="checkbox" id="procRequireInvigilated"> Require invigilated room if student declines camera consent</label>
+          <div class="form-group"><label>Proctoring Flag Retention (days after election)</label><input type="number" id="procRetentionDays" min="1" max="365" value="30" required></div>
+          <div class="modal-actions"><button type="button" class="btn btn-outline"
+              onclick="closeModal('modalProctoringSettings')">Cancel</button><button type="submit"
+              class="btn btn-primary">Save Proctoring Settings</button></div>
         </form>
       </div>
     </div>

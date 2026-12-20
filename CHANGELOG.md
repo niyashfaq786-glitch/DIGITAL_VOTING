@@ -28,5 +28,11 @@
 - Wired Admin Dashboard, Election Management (Create, Edit upcoming, Activate, Close, Publish, Delete), Candidate Management (Add, Edit, Delete with vote-protection check, Storage photo upload, validated Excel/CSV import), Student Management (Search, dynamic filters, Activate/Deactivate, Grant/Remove Eligibility for filtered or all active students, validated roster CSV import/export for `scripts/import-students.mjs`), Voting Monitor (live counts, 20-second polling, proctoring/cancelled session alerts, and audited voter reset), Result Management (`get_live_results`, CSV export, `publish_results`), Audit Logs, Admin Profile, and Settings (`system_settings`).
 - Removed the fake Backup card/`runBackup()` stub and all remaining hardcoded admin statistics and demo arrays.
 
+## Phase 7 - Results, Snapshots & Analytics Charts
+- Added shared `renderAnalyticsCharts()` helper rendering candidate vote bar charts and participation doughnut charts from live backend data across Public Results, Student Results, and Admin Live Preview.
+- Added visual position-by-position Live Admin Preview (`#adminResultsLivePreview`) and analytics charts (`#adminResultsChartsSection`) inside `#admin-panel-results-admin` powered by `get_live_results()`.
+- Ensured public and student results pages read exclusively from published `results` snapshot rows and hide analytics charts cleanly when no election is published.
+
+
 
 

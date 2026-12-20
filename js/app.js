@@ -1073,7 +1073,9 @@ function selectPublicResultElection(electionId) {
 
 async function renderPublicResults(refresh) {
   const container = $('#publicResultsContent');
+  const chartsSection = $('#publicResultsChartsSection');
   if (!container) return;
+  if (chartsSection) chartsSection.classList.add('hidden');
   renderLoadingBox(container, 'Loading published results...');
   await loadPublicData(Boolean(refresh));
   if (state.publicError) {
@@ -1088,13 +1090,22 @@ async function renderPublicResults(refresh) {
     return;
   }
 
-  let selectedElection = publishedElections.find((e) => e.id === state.selectedPublicResultElectionId) || publishedElections[0];
+  const selectedElection = publishedElections.find((e) => e.id === state.selectedPublicResultElectionId) || publishedElections[0];
   state.selectedPublicResultElectionId = selectedElection.id;
 
   try {
     const rows = await window.dvApi.fetchPublishedResults(selectedElection.id);
     publishedResultsCache[selectedElection.id] = rows;
     renderPublishedResultsSnapshot(container, publishedElections, selectedElection, rows);
+    if (rows.length && chartsSection) {
+      chartsSection.classList.remove('hidden');
+      const candById = new Map(candidates.map((c) => [c.id, c]));
+      const chartItems = rows.map((r) => ({
+        name: candById.get(r.candidate_id)?.name || `#${r.candidate_id}`,
+        count: Number(r.vote_count || 0)
+      }));
+      setTimeout(() => renderAnalyticsCharts('publicChartBar', 'publicChartDonut', ['pubBar', 'pubDonut'], selectedElection, chartItems), 100);
+    }
   } catch (err) {
     renderErrorBox(container, friendlyError(err, 'Unable to load published results.'), 'retryPublicLoad');
   }
@@ -1145,7 +1156,9 @@ function renderPublishedResultsSnapshot(container, publishedElections, election,
 
 async function renderResultsPage(refresh) {
   const container = $('#resultsContent');
+  const chartsSection = $('#studentResultsChartsSection');
   if (!container) return;
+  if (chartsSection) chartsSection.classList.add('hidden');
   renderLoadingBox(container, 'Loading published results...');
   await loadPublicData(Boolean(refresh));
   if (state.publicError) {
@@ -1159,10 +1172,19 @@ async function renderResultsPage(refresh) {
     return;
   }
   const el = publishedElections.find((e) => e.id === state.selectedPublicResultElectionId) || publishedElections[0];
+  state.selectedPublicResultElectionId = el.id;
   try {
     const rows = await window.dvApi.fetchPublishedResults(el.id);
     renderPublishedResultsSnapshot(container, publishedElections, el, rows);
-    setTimeout(() => renderResultsCharts(el, rows), 100);
+    if (rows.length && chartsSection) {
+      chartsSection.classList.remove('hidden');
+      const candById = new Map(candidates.map((c) => [c.id, c]));
+      const chartItems = rows.map((r) => ({
+        name: candById.get(r.candidate_id)?.name || `#${r.candidate_id}`,
+        count: Number(r.vote_count || 0)
+      }));
+      setTimeout(() => renderAnalyticsCharts('chartDept', 'chartDonut', ['dept', 'donut'], el, chartItems), 100);
+    }
   } catch (err) {
     renderErrorBox(container, friendlyError(err, 'Unable to load results.'), 'retryStudentResults');
   }
@@ -1172,30 +1194,33 @@ function retryStudentResults() {
   renderResultsPage(true);
 }
 
-function renderResultsCharts(election, rows) {
+function renderAnalyticsCharts(barCanvasId, donutCanvasId, chartKeys, election, items) {
   const tc = '#64748B'; const gc = 'rgba(148,163,184,0.2)';
-  const el = election || elections.find((x) => x.status === 'published') || elections[0];
-  const voted = el ? Number(el.votes || 0) : 0;
-  const eligible = el ? Number(el.eligible || 0) : 0;
+  const voted = election ? Number(election.votes || 0) : 0;
+  const eligible = election ? Number(election.eligible || 0) : 0;
   const notVoted = Math.max(0, eligible - voted);
+  const [barKey, donutKey] = chartKeys;
 
-  const d = document.getElementById('chartDept');
-  if (d) {
-    const candById = new Map(candidates.map((c) => [c.id, c]));
-    const labels = (rows || []).map((r) => (candById.get(r.candidate_id)?.name || `#${r.candidate_id}`));
-    const counts = (rows || []).map((r) => Number(r.vote_count || 0));
-    if (state.charts.dept) state.charts.dept.destroy();
-    state.charts.dept = new Chart(d, {
+  const barEl = document.getElementById(barCanvasId);
+  if (barEl) {
+    const labels = (items || []).map((i) => i.name);
+    const counts = (items || []).map((i) => Number(i.count || 0));
+    if (state.charts[barKey]) state.charts[barKey].destroy();
+    state.charts[barKey] = new Chart(barEl, {
       type: 'bar',
-      data: { labels, datasets: [{ label: 'Votes', data: counts, backgroundColor: 'rgba(15, 122, 85,0.7)', borderRadius: 6, borderSkipped: false }] },
+      data: { labels, datasets: [{ label: 'Votes', data: counts, backgroundColor: 'rgba(15, 122, 85,0.75)', borderRadius: 6, borderSkipped: false }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tc, font: { size: 11 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: tc, font: { size: 11 }, precision: 0 }, grid: { color: gc } } } }
     });
   }
 
-  const n = document.getElementById('chartDonut');
-  if (n) {
-    if (state.charts.donut) state.charts.donut.destroy();
-    state.charts.donut = new Chart(n, { type: 'doughnut', data: { labels: ['Voted', 'Not Voted'], datasets: [{ data: [voted, notVoted], backgroundColor: ['rgba(16,185,129,0.8)', 'rgba(148,163,184,0.3)'], borderWidth: 0, cutout: '72%' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: tc, padding: 16, font: { size: 12 } } } } } });
+  const donutEl = document.getElementById(donutCanvasId);
+  if (donutEl) {
+    if (state.charts[donutKey]) state.charts[donutKey].destroy();
+    state.charts[donutKey] = new Chart(donutEl, {
+      type: 'doughnut',
+      data: { labels: ['Voted', 'Not Voted'], datasets: [{ data: [voted, notVoted], backgroundColor: ['rgba(16,185,129,0.8)', 'rgba(148,163,184,0.3)'], borderWidth: 0, cutout: '72%' }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: tc, padding: 16, font: { size: 12 } } } } }
+    });
   }
 }
 /* ===== ADMIN DASHBOARD & CHARTS ===== */
@@ -1877,8 +1902,12 @@ let latestAdminLiveResults = [];
 async function renderAdminResultsTable() {
   populateAdminElectionSelects();
   const tbody = $('#adminResultsTable');
+  const previewEl = $('#adminResultsLivePreview');
+  const chartsSection = $('#adminResultsChartsSection');
   const btn = $('#publishResultsBtn');
   if (!tbody) return;
+  if (chartsSection) chartsSection.classList.add('hidden');
+  if (previewEl) previewEl.innerHTML = '';
 
   const electionId = Number($('#adminResultsElectionSelect')?.value || 0);
   const el = elections.find((x) => x.id === electionId);
@@ -1900,6 +1929,8 @@ async function renderAdminResultsTable() {
         grouped.get(r.position_id).items.push(r);
       });
       let html = '';
+      let previewHtml = `<div class="results-summary" style="padding-top:0"><div class="glass ed-stat"><div class="ed-num">${Number(el.eligible || 0).toLocaleString()}</div><div class="ed-label">Eligible Voters</div></div><div class="glass ed-stat"><div class="ed-num">${Number(el.votes || 0).toLocaleString()}</div><div class="ed-label">Votes Cast</div></div><div class="glass ed-stat"><div class="ed-num" style="color:var(--success)">${Number(el.progress || 0)}%</div><div class="ed-label">Turnout</div></div><div class="glass ed-stat"><div class="ed-num">${grouped.size}</div><div class="ed-label">Positions</div></div></div><p class="text-sm text-muted" style="margin-bottom:1.25rem">${el.status === 'published' ? 'Official published snapshot' : 'Live admin preview (hidden from public/students until published)'}</p>`;
+
       grouped.forEach((pos) => {
         const sorted = [...pos.items].sort((a, b) => Number(b.vote_count) - Number(a.vote_count));
         const total = sorted.reduce((s, c) => s + Number(c.vote_count || 0), 0);
@@ -1915,8 +1946,25 @@ async function renderAdminResultsTable() {
             ? '<span class="badge badge-warning">Ready to Publish</span>'
             : `<span class="badge badge-neutral">${esc(el.status)}</span>`;
         html += `<tr><td class="font-medium td-primary" data-label="Position">${esc(pos.title)}</td><td data-label="Total Votes">${total.toLocaleString()}</td><td data-label="1st Place"><span class="badge badge-success">${place(0)}</span></td><td data-label="2nd Place">${place(1)}</td><td data-label="3rd Place">${place(2)}</td><td data-label="Turnout">${Number(el.progress || 0)}%</td><td data-label="Status">${statusBadge}</td></tr>`;
+
+        previewHtml += `<div class="result-position"><h3>${esc(pos.title)}</h3>`;
+        sorted.forEach((c, idx) => {
+          const count = Number(c.vote_count || 0);
+          const pct = total > 0 ? Math.round((count / total) * 1000) / 10 : 0;
+          const rc = idx === 0 && count > 0 ? 'winner-1' : idx === 1 && count > 0 ? 'winner-2' : idx === 2 && count > 0 ? 'winner-3' : '';
+          const photoSrc = c.photo_url || initialsAvatar(c.full_name, '#0B1F3A');
+          previewHtml += `<div class="result-candidate ${rc}">${idx === 0 && count > 0 ? `<div class="winner-badge"><i data-lucide="trophy" style="width:12px;height:12px"></i> ${el.status === 'published' ? 'WINNER' : 'LEADING'}</div>` : ''}<div class="rc-rank">${idx + 1}</div><img src="${esc(photoSrc)}" alt="${esc(c.full_name)}" class="rc-photo"><div class="rc-info"><div class="rc-name">${esc(c.full_name)}</div><div class="rc-dept">${esc(c.department_or_class)}</div><div class="rc-bar"><div class="rc-bar-fill" style="width:${pct}%"></div></div></div><div><div class="rc-votes">${count.toLocaleString()}</div><div class="rc-pct">${pct}%</div></div></div>`;
+        });
+        previewHtml += '</div>';
       });
+
       tbody.innerHTML = html;
+      if (previewEl) previewEl.innerHTML = previewHtml;
+      if (chartsSection) {
+        chartsSection.classList.remove('hidden');
+        const chartItems = rows.map((r) => ({ name: r.full_name, count: Number(r.vote_count || 0) }));
+        setTimeout(() => renderAnalyticsCharts('adminResultsChartBar', 'adminResultsChartDonut', ['adminResBar', 'adminResDonut'], el, chartItems), 100);
+      }
     }
 
     if (btn) {

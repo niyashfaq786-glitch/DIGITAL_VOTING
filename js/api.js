@@ -591,6 +591,22 @@
     await logAdminAction('Updated Admin Profile', 'Profile', `profile:${uid}`);
   }
 
+  async function fetchProctoringConfig() {
+    const client = window.requireSupabaseClient();
+    const { data, error } = await client
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'proctoring_config')
+      .maybeSingle();
+    if (error) throw error;
+    return (data && data.value) || {
+      webcamEnabled: false,
+      strictCancelMode: false,
+      requireInvigilatedOnDecline: false,
+      retentionDays: 30
+    };
+  }
+
   async function adminSaveSystemSetting(key, value) {
     const client = window.requireSupabaseClient();
     const { error } = await client
@@ -637,6 +653,7 @@
     adminUpsertRosterBatch,
     adminResetVoter,
     adminSaveProfile,
+    fetchProctoringConfig,
     adminSaveSystemSetting
   };
 })();
