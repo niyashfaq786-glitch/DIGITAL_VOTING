@@ -22,6 +22,7 @@ CREATE OR REPLACE FUNCTION private.sanitize_audit_details(p_details jsonb)
 RETURNS jsonb
 LANGUAGE sql
 IMMUTABLE
+SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT COALESCE(p_details, '{}'::jsonb)
     - 'password'
@@ -261,6 +262,7 @@ CREATE TRIGGER trg_guard_profile_update
 CREATE OR REPLACE FUNCTION private.prevent_audit_log_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
   RAISE EXCEPTION 'Audit logs are append-only and cannot be modified or deleted.';
@@ -276,6 +278,7 @@ CREATE TRIGGER trg_prevent_audit_log_mutation
 CREATE OR REPLACE FUNCTION private.prevent_nomination_history_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
   RAISE EXCEPTION 'Nomination history is append-only and cannot be modified or deleted.';
@@ -367,6 +370,7 @@ CREATE TRIGGER trg_guard_position_mutation
 CREATE OR REPLACE FUNCTION private.guard_student_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
   NEW.student_id := btrim(NEW.student_id);
@@ -2114,6 +2118,8 @@ $$;
 -- =====================================================================
 -- 6. Results & Public Statistics RPCs
 -- =====================================================================
+
+DROP FUNCTION IF EXISTS public.get_election_stats();
 
 CREATE OR REPLACE FUNCTION public.get_election_stats()
 RETURNS TABLE (

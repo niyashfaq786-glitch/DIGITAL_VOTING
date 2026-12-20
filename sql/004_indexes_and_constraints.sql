@@ -636,6 +636,8 @@ CREATE INDEX IF NOT EXISTS idx_positions_election_order
   ON public.positions (election_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_nomination_periods_election
   ON public.nomination_periods (election_id);
+CREATE INDEX IF NOT EXISTS idx_nomination_periods_election_pos
+  ON public.nomination_periods (election_id, position_id);
 CREATE INDEX IF NOT EXISTS idx_nomination_periods_created_by
   ON public.nomination_periods (created_by);
 
@@ -672,6 +674,8 @@ CREATE INDEX IF NOT EXISTS idx_nomination_documents_uploaded_by
 -- Candidates
 CREATE INDEX IF NOT EXISTS idx_candidates_election_pos
   ON public.candidates (election_id, position_id);
+CREATE INDEX IF NOT EXISTS idx_candidates_nomination_election_pos
+  ON public.candidates (nomination_id, election_id, position_id);
 CREATE INDEX IF NOT EXISTS idx_candidates_student
   ON public.candidates (student_id);
 CREATE INDEX IF NOT EXISTS idx_candidates_pub_status
