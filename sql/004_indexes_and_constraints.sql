@@ -374,6 +374,12 @@ BEGIN
     WHERE conname = 'candidates_nomination_or_manual_check'
       AND conrelid = 'public.candidates'::regclass
   ) THEN
+    -- Preserve pre-Phase-1 legacy candidate rows that predate the nominations workflow
+    UPDATE public.candidates
+    SET is_manual_exception = true
+    WHERE nomination_id IS NULL
+      AND is_manual_exception = false;
+
     ALTER TABLE public.candidates
       ADD CONSTRAINT candidates_nomination_or_manual_check
       CHECK (nomination_id IS NOT NULL OR is_manual_exception = true);

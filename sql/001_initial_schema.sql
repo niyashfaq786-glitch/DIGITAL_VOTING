@@ -88,6 +88,15 @@ UPDATE public.profiles
 SET admin_tier = 'super_admin'
 WHERE role = 'admin' AND admin_tier IS NULL;
 
+-- Backfill existing confirmed student verification timestamps from auth.users
+UPDATE public.students s
+SET email_verified_at = u.email_confirmed_at
+FROM public.profiles p
+JOIN auth.users u ON u.id = p.id
+WHERE p.student_id = s.student_id
+  AND u.email_confirmed_at IS NOT NULL
+  AND s.email_verified_at IS NULL;
+
 -- =====================================================================
 -- 4. Elections
 -- =====================================================================
