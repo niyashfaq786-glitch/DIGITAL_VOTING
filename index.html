@@ -1756,6 +1756,35 @@
       gap: 1rem
     }
 
+    .nom-setup-fields,
+    .position-options-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 0.75rem 1rem
+    }
+
+    .position-options-grid {
+      padding: 0.875rem;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius)
+    }
+
+    .position-options-grid .form-check {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr);
+      align-items: center;
+      column-gap: 0.5rem;
+      min-height: 2.5rem
+    }
+
+    .position-options-grid .form-check input[type="checkbox"] {
+      flex: 0 0 16px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent
+    }
+
     .pos-card {
       padding: 1.25rem;
       cursor: pointer;
@@ -6005,6 +6034,12 @@
           </div>
           <!-- Nominations -->
           <div class="admin-panel" id="admin-panel-nominations">
+            <div class="admin-toolbar">
+              <p class="text-sm text-muted" style="margin:0">Create a nomination period and choose the positions
+                students can apply for.</p>
+              <button class="btn btn-primary btn-sm" onclick="openCreateNominationModal()"><i data-lucide="plus"
+                  style="width:16px;height:16px"></i> Create Nomination</button>
+            </div>
             <div class="admin-stat-grid">
               <div class="glass-solid admin-stat-card">
                 <div class="asc-value" id="nomCount-pending">0</div>
@@ -6464,7 +6499,7 @@
   <div class="modal-overlay" id="modalCreateElection">
     <div class="modal modal-lg">
       <h3>Create Election</h3>
-      <p style="text-align:left;margin-bottom:1rem">Set up a new election with positions and schedule.</p>
+      <p style="text-align:left;margin-bottom:1rem">Enter the election details and voting schedule.</p>
       <form class="modal-form" onsubmit="createElection(event)">
         <div class="form-group"><label>Election Name *</label><input type="text" id="elName" required
             placeholder="e.g. Department Council Election 2026"></div>
@@ -6484,27 +6519,27 @@
         </div>
         <p class="text-sm text-muted" style="margin-top:-0.75rem;margin-bottom:1.25rem">Set the exact date and time
           voting opens and closes — the gap between them is the election's time window.</p>
-        <div class="form-row">
-          <div class="form-group"><label for="elNomStart">Nomination Opens</label><input type="datetime-local"
-              id="elNomStart"></div>
-          <div class="form-group"><label for="elNomEnd">Nomination Closes</label><input type="datetime-local"
-              id="elNomEnd"></div>
-        </div>
-        <div class="form-group"><label>Positions *</label>
-          <div id="elPositionsBox" class="pos-box"
-            style="display:flex;flex-direction:column;gap:0.625rem;padding:0.875rem;border:1px solid var(--border-strong);border-radius:var(--radius);overflow-y:auto">
-            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Chairman"> Chairman</label>
-            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Vice Chairman"> Vice
-              Chairman</label>
-            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Lady Vice Chairman"> Lady Vice
-              Chairman</label>
-            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="General Secretary"> General
-              Secretary</label>
-            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Arts Club Secretary"> Arts Club
-              Secretary</label>
-            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Magazine Editor"> Magazine
-              Editor</label>
-            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="PUC"> PUC</label>
+        <div class="form-group">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.5rem">
+            <label style="margin:0">Positions</label>
+            <button type="button" class="btn btn-outline btn-sm" id="elSelectAllButton"
+              onclick="toggleAllElectionPositions()">Select All</button>
+          </div>
+          <div id="elPositionsBox" class="position-options-grid">
+            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Chairman"
+                onchange="syncElectionSelectAll()"> Chairman</label>
+            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Vice Chairman"
+                onchange="syncElectionSelectAll()"> Vice Chairman</label>
+            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Lady Vice Chairman"
+                onchange="syncElectionSelectAll()"> Lady Vice Chairman</label>
+            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="General Secretary"
+                onchange="syncElectionSelectAll()"> General Secretary</label>
+            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Arts Club Secretary"
+                onchange="syncElectionSelectAll()"> Arts Club Secretary</label>
+            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="Magazine Editor"
+                onchange="syncElectionSelectAll()"> Magazine Editor</label>
+            <label class="form-check"><input type="checkbox" class="el-pos-cb" value="PUC"
+                onchange="syncElectionSelectAll()"> PUC</label>
           </div>
         </div>
         <div class="modal-actions" style="margin-top:1.5rem"><button type="button" class="btn btn-outline"
@@ -6512,6 +6547,55 @@
               data-lucide="plus" style="width:16px;height:16px"></i> Create Election</button>
         </div>
       </form>
+    </div>
+  </div>
+  <div class="modal-overlay" id="modalCreateNomination">
+    <div class="modal modal-lg">
+      <h3>Create Nomination</h3>
+      <p style="text-align:left;margin-bottom:1rem">Set the nomination period and available positions for an election.
+      </p>
+      <div class="modal-form">
+        <div class="form-group"><label for="nomSetupElection">Election *</label><select id="nomSetupElection"
+            onchange="loadNominationSetup()" required></select></div>
+        <div class="nom-setup-fields">
+          <div class="form-group"><label for="nomSetupStart">Nomination Opens *</label><input type="datetime-local"
+              id="nomSetupStart" required></div>
+          <div class="form-group"><label for="nomSetupEnd">Nomination Closes *</label><input type="datetime-local"
+              id="nomSetupEnd" required></div>
+        </div>
+        <div class="form-group">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.5rem">
+            <label style="margin:0">Positions *</label>
+            <button type="button" class="btn btn-outline btn-sm" id="nomSelectAllButton"
+              onclick="toggleAllNominationPositions()">Select All</button>
+          </div>
+          <div id="nomSetupPositions" class="position-options-grid">
+            <label class="form-check"><input type="checkbox" class="nom-pos-cb" value="Chairman"
+                onchange="syncNominationSelectAll()"> Chairman</label>
+            <label class="form-check"><input type="checkbox" class="nom-pos-cb" value="Vice Chairman"
+                onchange="syncNominationSelectAll()"> Vice
+              Chairman</label>
+            <label class="form-check"><input type="checkbox" class="nom-pos-cb" value="Lady Vice Chairman"
+                onchange="syncNominationSelectAll()"> Lady Vice
+              Chairman</label>
+            <label class="form-check"><input type="checkbox" class="nom-pos-cb" value="General Secretary"
+                onchange="syncNominationSelectAll()"> General
+              Secretary</label>
+            <label class="form-check"><input type="checkbox" class="nom-pos-cb" value="Arts Club Secretary"
+                onchange="syncNominationSelectAll()"> Arts Club
+              Secretary</label>
+            <label class="form-check"><input type="checkbox" class="nom-pos-cb" value="Magazine Editor"
+                onchange="syncNominationSelectAll()"> Magazine
+              Editor</label>
+            <label class="form-check"><input type="checkbox" class="nom-pos-cb" value="PUC"
+                onchange="syncNominationSelectAll()"> PUC</label>
+          </div>
+        </div>
+        <div class="modal-actions"><button type="button" class="btn btn-outline"
+            onclick="closeModal('modalCreateNomination')">Cancel</button><button type="button" class="btn btn-primary"
+            onclick="saveNominationSetup()"><i data-lucide="plus" style="width:16px;height:16px"></i> Create
+            Nomination</button></div>
+      </div>
     </div>
   </div>
   <!-- Delete Election Confirm -->
@@ -6867,18 +6951,19 @@
 
     /* ===== ADMIN: CREATE ELECTION ===== */
     function openCreateElectionModal() {
-      $('#elName').value = ''; $('#elDesc').value = ''; $$('.el-pos-cb').forEach(cb => cb.checked = false); $('#elStart').value = ''; $('#elEnd').value = '';
+      $('#elName').value = ''; $('#elDesc').value = ''; $('#elStart').value = ''; $('#elEnd').value = '';
+      $$('.el-pos-cb').forEach(cb => { cb.checked = false; });
+      syncElectionSelectAll();
       $('#elType').value = state.electionDefaults.type;
       openModal('modalCreateElection');
     }
     function createElection(ev) {
       ev.preventDefault(); const name = $('#elName').value.trim(); if (!name) { showToast('Enter election name.', 'error'); return }
-      const positions = Array.from($$('.el-pos-cb')).filter(cb => cb.checked).map(cb => cb.value);
-      if (!positions.length) { showToast('Select at least one position.', 'error'); return }
       const startVal = $('#elStart').value; let endDate = $('#elEnd').value;
       if (!endDate && startVal) { const d = new Date(startVal); d.setDate(d.getDate() + state.electionDefaults.durationDays); endDate = d.toISOString().slice(0, 16) }
       if (startVal && endDate && new Date(endDate) <= new Date(startVal)) { showToast('End date & time must be after the start.', 'error'); return }
-      elections.push({ id: nextElectionId++, title: name, status: 'upcoming', description: $('#elDesc').value.trim(), startDate: startVal || 'TBD', endDate: endDate || 'TBD', candidates: 0, votes: 0, eligible: 0, progress: 0, posList: positions, nomStart: $("#elNomStart").value, nomEnd: $("#elNomEnd").value });
+      const positions = Array.from($$('.el-pos-cb')).filter(cb => cb.checked).map(cb => cb.value);
+      elections.push({ id: nextElectionId++, title: name, type: $('#elType').value, status: 'upcoming', description: $('#elDesc').value.trim(), startDate: startVal || 'TBD', endDate: endDate || 'TBD', candidates: 0, votes: 0, eligible: 0, progress: 0, posList: positions, nomStart: '', nomEnd: '' });
       closeModal('modalCreateElection'); showToast(`Election "${name}" created!`, 'success'); renderAdminElectionsTable();
       auditLogs.unshift({ time: new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }), admin: 'Election Admin', action: `Created Election: ${name}`, module: 'Elections', status: 'success' });
     }
@@ -7038,11 +7123,70 @@
     /* -- Nominations (admin) -- */
     function renderNominations() {
       const sel = $('#nomElection'); if (sel.options.length - 1 !== elections.length) { const cur = sel.value; sel.innerHTML = '<option value="">All Elections</option>' + elections.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join(''); sel.value = cur }
+      const setupSel = $('#nomSetupElection');
+      if (setupSel.options.length !== elections.length) {
+        const curSetup = setupSel.value;
+        setupSel.innerHTML = elections.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join('');
+        if (elections.some(e => String(e.id) === curSetup)) setupSel.value = curSetup;
+        loadNominationSetup();
+      }
+      setupSel.disabled = elections.length === 0;
       const q = $('#nomSearch').value.toLowerCase(), fe = sel.value, fs = $('#nomStatus').value, c = { pending: 0, approved: 0, rejected: 0, correction: 0 };
       nominations.forEach(n => c[n.status]++); Object.keys(c).forEach(k => setText('nomCount-' + k, c[k]));
       const rows = nominations.filter(n => (!q || n.name.toLowerCase().includes(q) || n.studentId.toLowerCase().includes(q) || n.position.toLowerCase().includes(q)) && (!fe || String(n.electionId) === fe) && (!fs || n.status === fs));
       $('#nomTable').innerHTML = rows.length ? rows.map(n => { const e = elections.find(x => x.id === n.electionId); return `<tr><td class="td-primary" data-label="Student"><span class="font-medium">${esc(n.name)}</span><div class="text-sm text-muted">${esc(n.studentId)}</div></td><td data-label="Election">${esc(e ? e.title : '—')}</td><td data-label="Position">${esc(n.position)}</td><td data-label="Status"><span class="badge ${NOM_BADGE[n.status]}">${NOM_LABEL[n.status]}</span></td><td data-label="Actions"><div class="table-actions"><button onclick="openNomination(${n.id})" title="Review" aria-label="Review nomination"><i data-lucide="eye" style="width:14px;height:14px"></i></button></div></td></tr>` }).join('') : '<tr><td colspan="5" class="text-muted" style="text-align:center;padding:2rem">No nominations yet. They appear when students submit during an open nomination period.</td></tr>';
       setTimeout(() => lucide.createIcons(), 50)
+    }
+    function openCreateNominationModal() {
+      if (!elections.length) { showToast('Create an election before setting up nominations.', 'info'); return }
+      const sel = $('#nomSetupElection'), current = sel.value;
+      sel.innerHTML = elections.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join('');
+      sel.value = elections.some(e => String(e.id) === current) ? current : String(elections[0].id);
+      loadNominationSetup();
+      openModal('modalCreateNomination');
+    }
+    function syncElectionSelectAll() {
+      const boxes = Array.from($$('.el-pos-cb')), allSelected = boxes.length > 0 && boxes.every(cb => cb.checked);
+      const button = $('#elSelectAllButton');
+      button.textContent = allSelected ? 'Deselect All' : 'Select All';
+      button.setAttribute('aria-pressed', String(allSelected));
+    }
+    function toggleAllElectionPositions() {
+      const boxes = Array.from($$('.el-pos-cb')), selectAll = boxes.some(cb => !cb.checked);
+      boxes.forEach(cb => { cb.checked = selectAll; });
+      syncElectionSelectAll();
+    }
+    function loadNominationSetup() {
+      const e = elections.find(x => String(x.id) === $('#nomSetupElection').value);
+      $('#nomSetupStart').value = e ? (e.nomStart || '') : '';
+      $('#nomSetupEnd').value = e ? (e.nomEnd || '') : '';
+      $$('.nom-pos-cb').forEach(cb => { cb.checked = !!e && e.posList.includes(cb.value); });
+      syncNominationSelectAll();
+    }
+    function syncNominationSelectAll() {
+      const boxes = Array.from($$('.nom-pos-cb')), allSelected = boxes.length > 0 && boxes.every(cb => cb.checked);
+      const button = $('#nomSelectAllButton');
+      button.textContent = allSelected ? 'Deselect All' : 'Select All';
+      button.setAttribute('aria-pressed', String(allSelected));
+    }
+    function toggleAllNominationPositions() {
+      const boxes = Array.from($$('.nom-pos-cb')), selectAll = boxes.some(cb => !cb.checked);
+      boxes.forEach(cb => { cb.checked = selectAll; });
+      syncNominationSelectAll();
+    }
+    function saveNominationSetup() {
+      const e = elections.find(x => String(x.id) === $('#nomSetupElection').value);
+      const start = $('#nomSetupStart').value, end = $('#nomSetupEnd').value;
+      const positions = Array.from($$('.nom-pos-cb')).filter(cb => cb.checked).map(cb => cb.value);
+      if (!e) { showToast('Create an election before setting up nominations.', 'error'); return }
+      if (!start || !end) { showToast('Choose when nominations open and close.', 'error'); return }
+      if (new Date(end) <= new Date(start)) { showToast('Nomination close time must be after the open time.', 'error'); return }
+      if (!positions.length) { showToast('Select at least one position.', 'error'); return }
+      e.nomStart = start; e.nomEnd = end; e.posList = positions;
+      logAudit('Created nomination setup: ' + e.title, 'Nominations');
+      closeModal('modalCreateNomination');
+      showToast('Nomination created for "' + e.title + '".', 'success');
+      renderNominations();
     }
     function openNomination(id) {
       const n = nominations.find(x => x.id === id); if (!n) return; nomOpenId = id; const e = elections.find(x => x.id === n.electionId);

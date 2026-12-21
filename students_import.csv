@@ -1,0 +1,11 @@
+Student ID,Password,Full Name,Email,Department,Programme,Year
+STU2026001,Pass@1001,Aarav Nair,aarav.nair@example.edu,Computer Science,B.Tech,3
+STU2026002,Pass@1002,Diya Menon,diya.menon@example.edu,Electronics,B.Tech,2
+STU2026003,Pass@1003,Rohan Verma,rohan.verma@example.edu,Mechanical,B.Tech,4
+STU2026004,Pass@1004,Ananya Krishnan,ananya.k@example.edu,Information Tech,B.Sc,1
+STU2026005,Pass@1005,Karthik Pillai,karthik.p@example.edu,Civil,B.Tech,3
+STU2026006,Pass@1006,Meera Thomas,meera.thomas@example.edu,Computer Science,MCA,2
+STU2026007,Pass@1007,Vikram Das,vikram.das@example.edu,Electrical,B.Tech,1
+STU2026008,Pass@1008,Aarav Nair,dup.aarav@example.edu,Computer Science,B.Tech,3
+STU2026009,Pass@1009,Sneha George,sneha.george@example.edu,Commerce,B.Com,2
+STU2026010,Pass@1010,Zoya Rahman,zoya.rahman@example.edu,Biotech,M.Sc,4
