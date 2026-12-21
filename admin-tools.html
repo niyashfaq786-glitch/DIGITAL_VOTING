@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Digital Vote - Admin Tools</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  body{font-family:Inter,system-ui,sans-serif;background:#f1f5f9;color:#0f172a;margin:0;padding:1rem}
+  main{max-width:760px;margin:0 auto}
+  h1{font-size:1.4rem} h2{font-size:1.1rem;margin-top:0}
+  section{background:#fff;border-radius:12px;padding:1.1rem 1.25rem;margin:1rem 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  label{display:block;font-weight:600;margin:.6rem 0 .2rem}
+  input[type=text],input[type=email],input[type=password],input[type=file]{width:100%;box-sizing:border-box;padding:.55rem;border:1px solid #cbd5e1;border-radius:8px}
+  button{padding:.55rem 1rem;border:0;border-radius:8px;background:#0f7a55;color:#fff;font-weight:600;cursor:pointer;margin-top:.7rem}
+  button:disabled{opacity:.5;cursor:not-allowed} button.sec{background:#475569}
+  .msg{margin-top:.6rem;padding:.55rem .7rem;border-radius:8px;background:#e2e8f0}
+  .msg.err{background:#fee2e2;color:#991b1b} .msg.ok{background:#dcfce7;color:#166534}
+  .warn{background:#fef3c7;color:#92400e;padding:.6rem .8rem;border-radius:8px;margin:.6rem 0}
+  table{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:.6rem}
+  th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid #e2e8f0} .scroll{overflow-x:auto;max-height:340px;overflow-y:auto}
+  .hidden{display:none} code{background:#e2e8f0;padding:0 .3rem;border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Digital Vote - Admin Tools</h1>
+  <p><a href="index.html">&larr; Back to the website</a></p>
+
+  <section id="secLogin">
+    <h2>1. Admin sign in</h2>
+    <label for="email">Email</label><input type="email" id="email" autocomplete="username">
+    <label for="pass">Password</label><input type="password" id="pass" autocomplete="current-password">
+    <div id="codeWrap" class="hidden"><label for="code">Authenticator code (6 digits)</label>
+      <input type="text" id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+    <button id="btnLogin">Sign in</button>
+    <div id="loginMsg" class="msg hidden"></div>
+  </section>
+
+  <section id="secMfa" class="hidden">
+    <h2>2. Two-factor login (recommended)</h2>
+    <p id="mfaState"></p>
+    <div id="enrollBox" class="hidden">
+      <p>Scan this QR code with Google Authenticator, Microsoft Authenticator or Authy, then type the 6-digit code it shows.</p>
+      <img id="qr" alt="Two-factor QR code" width="200" height="200">
+      <p>Cannot scan? Type this key into the app: <code id="secret"></code></p>
+      <label for="enrollCode">6-digit code</label><input type="text" id="enrollCode" inputmode="numeric" maxlength="6">
+      <button id="btnConfirmEnroll">Confirm and turn on</button>
+    </div>
+    <button id="btnEnroll" class="sec">Set up two-factor login</button>
+  </section>
+
+  <section id="secImport" class="hidden">
+    <h2>3. Import students</h2>
+    <p>Excel or CSV file with these column headings in row 1:
+      <code>student_id</code> <code>full_name</code> <code>department</code> <code>year</code> (year = 1, 2, 3 or 4).</p>
+    <label for="file">Roster file</label><input type="file" id="file" accept=".xlsx,.xls,.csv">
+    <label><input type="checkbox" id="resetExisting"> Also reset passwords of students who already have an account</label>
+    <button id="btnImport" disabled>Create accounts</button>
+    <div id="importMsg" class="msg hidden"></div>
+    <div id="credBox" class="hidden">
+      <div class="warn"><strong>Passwords are shown ONLY ONCE.</strong> Download the file now, hand each student their own
+        password privately, then delete the file. Do not email it or upload it anywhere.</div>
+      <button id="btnDownload" class="sec">Download credentials (CSV)</button>
+    </div>
+    <div class="scroll"><table id="resultTable" class="hidden"><thead><tr><th>Student ID</th><th>Result</th><th>Note</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</main>
+
+<script src="js/config.js"></script>
+<script src="js/supabase-client.js"></script>
+<script src="js/ui-helpers.js"></script>
+<script src="js/api.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var pendingFactor = null, enrollFactorId = null, parsedRows = [], credentials = [];
+
+  function say(el, text, kind) { el.textContent = text; el.className = 'msg ' + (kind || ''); }
+  function show(el, yes) { el.classList.toggle('hidden', !yes); }
+  if (window.dvConfigError) { say($('loginMsg'), 'Edit js/config.js first (Supabase URL and anon key).', 'err'); }
+
+  /* ----- sign in ----- */
+  async function afterLogin() {
+    var p = await Api.getMyProfile();
+    if (!p || p.role !== 'admin') { await Api.signOut(); throw new Error('not_admin_account'); }
+    say($('loginMsg'), 'Signed in as ' + p.full_name + '.', 'ok');
+    show($('secMfa'), true); show($('secImport'), true);
+    await refreshMfa();
+  }
+  $('btnLogin').onclick = async function () {
+    var b = this; b.disabled = true;
+    try {
+      if (pendingFactor) {
+        await Api.verifyMfa(pendingFactor, $('code').value.trim());
+        pendingFactor = null; show($('codeWrap'), false);
+      } else {
+        var r = await Api.signInAdmin($('email').value, $('pass').value);
+        if (r.needsMfa) { pendingFactor = r.factorId; show($('codeWrap'), true); say($('loginMsg'), 'Enter your 6-digit code and press Sign in again.'); return; }
+      }
+      $('pass').value = ''; $('code').value = '';
+      await afterLogin();
+    } catch (e) { say($('loginMsg'), friendlyError(e), 'err'); }
+    finally { b.disabled = false; }
+  };
+
+  /* ----- two-factor setup ----- */
+  async function refreshMfa() {
+    var f = await Api.listVerifiedFactors();
+    $('mfaState').textContent = f.length ? 'Two-factor login is ON for your account.' : 'Two-factor login is OFF. Turn it on to protect the admin account.';
+    show($('btnEnroll'), f.length === 0);
+  }
+  $('btnEnroll').onclick = async function () {
+    try {
+      var d = await Api.enrollTotp();
+      enrollFactorId = d.id; $('qr').src = d.totp.qr_code; $('secret').textContent = d.totp.secret;
+      show($('enrollBox'), true); show($('btnEnroll'), false);
+    } catch (e) { say($('mfaState'), friendlyError(e), 'err'); }
+  };
+  $('btnConfirmEnroll').onclick = async function () {
+    try {
+      await Api.verifyMfa(enrollFactorId, $('enrollCode').value.trim());
+      show($('enrollBox'), false); $('enrollCode').value = '';
+      await refreshMfa();
+    } catch (e) { say($('mfaState'), friendlyError(e), 'err'); }
+  };
+
+  /* ----- read the roster file ----- */
+  $('file').onchange = function () {
+    parsedRows = []; $('btnImport').disabled = true;
+    var f = this.files[0]; if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { say($('importMsg'), 'File is too large (maximum 2 MB).', 'err'); show($('importMsg'), true); return; }
+    var rd = new FileReader();
+    rd.onload = function (e) {
+      try {
+        var wb = XLSX.read(e.target.result, { type: 'array' });
+        var rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+        var need = ['student_id', 'full_name', 'department', 'year'];
+        if (!rows.length || need.some(function (k) { return !(k in rows[0]); })) throw new Error('cols');
+        if (rows.length > 3000) throw new Error('big');
+        parsedRows = rows.map(function (r) { return { student_id: r.student_id, full_name: r.full_name, department: r.department, year: r.year }; });
+        say($('importMsg'), parsedRows.length + ' students found. Press "Create accounts" to continue.', 'ok'); show($('importMsg'), true);
+        $('btnImport').disabled = false;
+      } catch (err) {
+        say($('importMsg'), 'Could not read the file. Check the four column headings and keep it under 3000 rows.', 'err'); show($('importMsg'), true);
+      }
+    };
+    rd.readAsArrayBuffer(f);
+  };
+
+  /* ----- send in batches of 25 ----- */
+  $('btnImport').onclick = async function () {
+    var b = this; b.disabled = true; credentials = [];
+    var tb = $('resultTable').querySelector('tbody'); tb.textContent = ''; show($('resultTable'), true);
+    var reset = $('resetExisting').checked, done = 0;
+    try {
+      for (var i = 0; i < parsedRows.length; i += 25) {
+        var out = await Api.importStudents(parsedRows.slice(i, i + 25), reset);
+        out.results.forEach(function (r) {
+          var tr = document.createElement('tr');
+          [r.student_id, r.status, r.reason || ''].forEach(function (t) {
+            var td = document.createElement('td'); td.textContent = t; tr.appendChild(td);   // textContent = safe
+          });
+          tb.appendChild(tr);
+          if (r.password) credentials.push([r.student_id, r.full_name, r.password]);
+        });
+        done += out.results.length;
+        say($('importMsg'), 'Processed ' + done + ' of ' + parsedRows.length + '...');
+      }
+      say($('importMsg'), 'Finished. New or reset accounts: ' + credentials.length + '.', 'ok');
+      show($('credBox'), credentials.length > 0);
+    } catch (e) { say($('importMsg'), 'Stopped: ' + friendlyError(e), 'err'); }
+    show($('importMsg'), true);
+  };
+
+  function csvCell(v) {
+    v = String(v);
+    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;                 // stop spreadsheet formula tricks
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
+  $('btnDownload').onclick = function () {
+    var lines = ['student_id,full_name,password'].concat(credentials.map(function (r) { return r.map(csvCell).join(','); }));
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' }));
+    a.download = 'student-credentials.csv'; a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); credentials = []; show($('credBox'), false); }, 1000);
+  };
+})();
+</script>
+</body>
+</html>
