@@ -5228,10 +5228,42 @@
       transform: none;
       filter: none
     }
+
+    /* ===== NOMINATION TAB SCROLL ===== */
+    #scrollBar, #toTop { display: none }
+    body.nom-tab #scrollBar { display: block; position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 1100; background: linear-gradient(90deg, var(--secondary), var(--accent-light)); transform-origin: left; transform: scaleX(0); pointer-events: none }
+    body.nom-tab #toTop.show { display: block; position: fixed; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--secondary); color: #fff; font-size: 20px; z-index: 900; box-shadow: var(--shadow-lg) }
+    body.modal-open #toTop { visibility: hidden }
+    /* ===== CREATE POP-UP SCROLL ===== */
+    @media (min-width: 641px) {
+      :is(#modalCreateElection, #modalCreateNomination) .modal { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 1rem }
+      :is(#modalCreateElection, #modalCreateNomination) .modal > :not(.modal-form) { flex-shrink: 0 }
+      :is(#modalCreateElection, #modalCreateNomination) .modal-form { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -1.5rem 0 -4px; padding: 4px 1.5rem 0 4px; border-top: 1px solid var(--border) }
+      :is(#modalCreateElection, #modalCreateNomination) .modal-actions { position: sticky; bottom: 0; background: var(--card-solid); padding: .75rem 0 .25rem; border-top: 1px solid var(--border) }
+    }
+    /* no scrollbar-width / scrollbar-color here: Chrome would ignore the rules below */
+    :is(#modalCreateElection, #modalCreateNomination) .modal-form::-webkit-scrollbar { width: 6px }
+    :is(#modalCreateElection, #modalCreateNomination) .modal-form::-webkit-scrollbar-track { background: transparent; margin: 8px 0 }
+    :is(#modalCreateElection, #modalCreateNomination) .modal-form::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px }
+    :is(#modalCreateElection, #modalCreateNomination) .modal-form::-webkit-scrollbar-thumb:hover { background: var(--accent) }
+    html:has(body.nom-tab)::-webkit-scrollbar { width: 6px; height: 6px }
+    html:has(body.nom-tab)::-webkit-scrollbar-track { background: transparent }
+    html:has(body.nom-tab)::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px }
+    html:has(body.nom-tab)::-webkit-scrollbar-thumb:hover { background: var(--accent) }
+    #admin-panel-nominations *::-webkit-scrollbar { width: 6px; height: 6px }
+    #admin-panel-nominations *::-webkit-scrollbar-track { background: transparent }
+    #admin-panel-nominations *::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px }
+    #admin-panel-nominations *::-webkit-scrollbar-thumb:hover { background: var(--accent) }
+    #modalNomination .modal::-webkit-scrollbar { width: 6px; height: 6px }
+    #modalNomination .modal::-webkit-scrollbar-track { background: transparent }
+    #modalNomination .modal::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px }
+    #modalNomination .modal::-webkit-scrollbar-thumb:hover { background: var(--accent) }
   </style>
 </head>
 
 <body>
+  <div id="scrollBar" aria-hidden="true"></div>
+  <button type="button" id="toTop" aria-label="Back to top" onclick="window.scrollTo({top:0})">↑</button>
   <nav class="navbar" id="navbar">
     <div class="navbar-inner">
       <a href="#" class="navbar-brand" onclick="navigateTo('landing');return false">
@@ -6061,7 +6093,7 @@
             <div class="filter-bar">
               <input type="text" placeholder="Search by student, ID or position..." id="nomSearch"
                 oninput="renderNominations()" style="flex:1;min-width:200px" aria-label="Search nominations">
-              <select id="nomElection" onchange="renderNominations()" aria-label="Filter by election">
+              <select id="nomElection" onchange="renderNominations()" aria-label="Filter by nomination">
                 <option value="">All Elections</option>
               </select>
               <select id="nomStatus" onchange="renderNominations()" aria-label="Filter by status">
@@ -6480,7 +6512,7 @@
       <h3>Submit Nomination</h3>
       <form class="modal-form" onsubmit="submitStudentNomination(event)">
         <div class="form-row">
-          <div class="form-group"><label for="snElection">Election</label><select id="snElection"
+          <div class="form-group"><label for="snElection">Nomination for</label><select id="snElection"
               onchange="fillNomPositions()" required></select></div>
           <div class="form-group"><label for="snPosition">Position</label><select id="snPosition" required></select>
           </div>
@@ -6552,11 +6584,12 @@
   <div class="modal-overlay" id="modalCreateNomination">
     <div class="modal modal-lg">
       <h3>Create Nomination</h3>
-      <p style="text-align:left;margin-bottom:1rem">Set the nomination period and available positions for an election.
+      <p style="text-align:left;margin-bottom:1rem">Set the nomination period and positions. An election is optional.
       </p>
       <div class="modal-form">
-        <div class="form-group"><label for="nomSetupElection">Election *</label><select id="nomSetupElection"
-            onchange="loadNominationSetup()" required></select></div>
+        <div class="form-group"><label for="nomSetupElection">Link to election</label><select id="nomSetupElection"
+            onchange="loadNominationSetup()"></select></div>
+        <div class="form-group" id="nomSetupTitleWrap"><label for="nomSetupTitle">Nomination name *</label><input type="text" id="nomSetupTitle" placeholder="e.g. College Union Nominations 2027"></div>
         <div class="nom-setup-fields">
           <div class="form-group"><label for="nomSetupStart">Nomination Opens *</label><input type="datetime-local"
               id="nomSetupStart" required></div>
@@ -6720,6 +6753,9 @@
     let state = { currentPage: 'landing', isLoggedIn: false, isAdmin: false, voting: { electionId: null, selections: {}, currentStep: 0, submitted: false }, adminPage: 'dashboard', votedElections: new Set(), myVotes: {}, charts: {}, resultsPublished: false, electionDefaults: { type: 'General', durationDays: 7 }, notifPrefs: { email: true, inApp: true, resultsReady: false }, profilePhoto: 'https://picsum.photos/seed/arjun/120/120', adminProfilePhoto: 'https://picsum.photos/seed/admin/120/120' };
     let nextCandId = 1;
     let nextElectionId = 1;
+    let drives = []; // nominations created without an election
+    const pools = () => [...elections, ...drives];
+    const poolById = id => pools().find(x => String(x.id) === String(id));
 
     /* ===== HELPERS ===== */
     const $ = s => document.querySelector(s);
@@ -6956,6 +6992,7 @@
       syncElectionSelectAll();
       $('#elType').value = state.electionDefaults.type;
       openModal('modalCreateElection');
+      $('#modalCreateElection .modal-form').scrollTop = 0;
     }
     function createElection(ev) {
       ev.preventDefault(); const name = $('#elName').value.trim(); if (!name) { showToast('Enter election name.', 'error'); return }
@@ -7049,7 +7086,16 @@
     function showToast(msg, type) { const icons = { success: 'check-circle', error: 'alert-circle', info: 'info' }; const c = $('#toastContainer'); const t = document.createElement('div'); t.className = `toast toast-${type || 'info'}`; t.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="toast-icon"></i><span>${msg}</span>`; c.appendChild(t); lucide.createIcons({ nodes: [t] }); setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t) }, 4200) }
 
     /* ===== NAVBAR SCROLL ===== */
-    window.addEventListener('scroll', () => { const n = $('#navbar'); if (n) n.classList.toggle('scrolled', window.scrollY > 10) });
+    function updateScrollUi() {
+      const n = $('#navbar'); if (n) n.classList.toggle('scrolled', window.scrollY > 10);
+      const panel = $('#admin-panel-nominations');
+      document.body.classList.toggle('nom-tab', !!panel && panel.getClientRects().length > 0);
+      const max = document.documentElement.scrollHeight - innerHeight;
+      $('#scrollBar').style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
+      $('#toTop').classList.toggle('show', scrollY > 500);
+    }
+    window.addEventListener('scroll', updateScrollUi, { passive: true });
+    document.addEventListener('click', () => setTimeout(updateScrollUi));
 
     /* ===== RESPONSIVE ===== */
     window.addEventListener('resize', () => { if (window.innerWidth > 900) setAdminDrawer(false) });
@@ -7122,28 +7168,21 @@
 
     /* -- Nominations (admin) -- */
     function renderNominations() {
-      const sel = $('#nomElection'); if (sel.options.length - 1 !== elections.length) { const cur = sel.value; sel.innerHTML = '<option value="">All Elections</option>' + elections.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join(''); sel.value = cur }
-      const setupSel = $('#nomSetupElection');
-      if (setupSel.options.length !== elections.length) {
-        const curSetup = setupSel.value;
-        setupSel.innerHTML = elections.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join('');
-        if (elections.some(e => String(e.id) === curSetup)) setupSel.value = curSetup;
-        loadNominationSetup();
-      }
-      setupSel.disabled = elections.length === 0;
+      const sel = $('#nomElection'), cur = sel.value;
+      sel.innerHTML = '<option value="">All nominations</option>' + pools().map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join(''); sel.value = cur;
       const q = $('#nomSearch').value.toLowerCase(), fe = sel.value, fs = $('#nomStatus').value, c = { pending: 0, approved: 0, rejected: 0, correction: 0 };
       nominations.forEach(n => c[n.status]++); Object.keys(c).forEach(k => setText('nomCount-' + k, c[k]));
       const rows = nominations.filter(n => (!q || n.name.toLowerCase().includes(q) || n.studentId.toLowerCase().includes(q) || n.position.toLowerCase().includes(q)) && (!fe || String(n.electionId) === fe) && (!fs || n.status === fs));
-      $('#nomTable').innerHTML = rows.length ? rows.map(n => { const e = elections.find(x => x.id === n.electionId); return `<tr><td class="td-primary" data-label="Student"><span class="font-medium">${esc(n.name)}</span><div class="text-sm text-muted">${esc(n.studentId)}</div></td><td data-label="Election">${esc(e ? e.title : '—')}</td><td data-label="Position">${esc(n.position)}</td><td data-label="Status"><span class="badge ${NOM_BADGE[n.status]}">${NOM_LABEL[n.status]}</span></td><td data-label="Actions"><div class="table-actions"><button onclick="openNomination(${n.id})" title="Review" aria-label="Review nomination"><i data-lucide="eye" style="width:14px;height:14px"></i></button></div></td></tr>` }).join('') : '<tr><td colspan="5" class="text-muted" style="text-align:center;padding:2rem">No nominations yet. They appear when students submit during an open nomination period.</td></tr>';
+      $('#nomTable').innerHTML = rows.length ? rows.map(n => { const e = poolById(n.electionId); return `<tr><td class="td-primary" data-label="Student"><span class="font-medium">${esc(n.name)}</span><div class="text-sm text-muted">${esc(n.studentId)}</div></td><td data-label="Election">${esc(e ? e.title : '—')}</td><td data-label="Position">${esc(n.position)}</td><td data-label="Status"><span class="badge ${NOM_BADGE[n.status]}">${NOM_LABEL[n.status]}</span></td><td data-label="Actions"><div class="table-actions"><button onclick="openNomination(${n.id})" title="Review" aria-label="Review nomination"><i data-lucide="eye" style="width:14px;height:14px"></i></button></div></td></tr>` }).join('') : '<tr><td colspan="5" class="text-muted" style="text-align:center;padding:2rem">No nominations yet. They appear when students submit during an open nomination period.</td></tr>';
       setTimeout(() => lucide.createIcons(), 50)
     }
     function openCreateNominationModal() {
-      if (!elections.length) { showToast('Create an election before setting up nominations.', 'info'); return }
-      const sel = $('#nomSetupElection'), current = sel.value;
-      sel.innerHTML = elections.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join('');
-      sel.value = elections.some(e => String(e.id) === current) ? current : String(elections[0].id);
+      const sel = $('#nomSetupElection');
+      sel.innerHTML = '<option value="">New nomination (no election yet)</option>' + pools().map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join('');
+      sel.value = '';
       loadNominationSetup();
       openModal('modalCreateNomination');
+      $('#modalCreateNomination .modal-form').scrollTop = 0;
     }
     function syncElectionSelectAll() {
       const boxes = Array.from($$('.el-pos-cb')), allSelected = boxes.length > 0 && boxes.every(cb => cb.checked);
@@ -7157,7 +7196,10 @@
       syncElectionSelectAll();
     }
     function loadNominationSetup() {
-      const e = elections.find(x => String(x.id) === $('#nomSetupElection').value);
+      const e = poolById($('#nomSetupElection').value);
+      const standalone = !e || drives.includes(e);
+      $('#nomSetupTitleWrap').style.display = standalone ? '' : 'none';
+      $('#nomSetupTitle').value = e && standalone ? e.title : '';
       $('#nomSetupStart').value = e ? (e.nomStart || '') : '';
       $('#nomSetupEnd').value = e ? (e.nomEnd || '') : '';
       $$('.nom-pos-cb').forEach(cb => { cb.checked = !!e && e.posList.includes(cb.value); });
@@ -7175,13 +7217,16 @@
       syncNominationSelectAll();
     }
     function saveNominationSetup() {
-      const e = elections.find(x => String(x.id) === $('#nomSetupElection').value);
+      let e = poolById($('#nomSetupElection').value);
+      const title = $('#nomSetupTitle').value.trim();
       const start = $('#nomSetupStart').value, end = $('#nomSetupEnd').value;
       const positions = Array.from($$('.nom-pos-cb')).filter(cb => cb.checked).map(cb => cb.value);
-      if (!e) { showToast('Create an election before setting up nominations.', 'error'); return }
+      if ((!e || drives.includes(e)) && !title) { showToast('Enter a nomination name.', 'error'); return }
       if (!start || !end) { showToast('Choose when nominations open and close.', 'error'); return }
       if (new Date(end) <= new Date(start)) { showToast('Nomination close time must be after the open time.', 'error'); return }
       if (!positions.length) { showToast('Select at least one position.', 'error'); return }
+      if (!e) { e = { id: nextElectionId++ }; drives.push(e) }
+      if (drives.includes(e)) e.title = title;
       e.nomStart = start; e.nomEnd = end; e.posList = positions;
       logAudit('Created nomination setup: ' + e.title, 'Nominations');
       closeModal('modalCreateNomination');
@@ -7189,7 +7234,7 @@
       renderNominations();
     }
     function openNomination(id) {
-      const n = nominations.find(x => x.id === id); if (!n) return; nomOpenId = id; const e = elections.find(x => x.id === n.electionId);
+      const n = nominations.find(x => x.id === id); if (!n) return; nomOpenId = id; const e = poolById(n.electionId);
       const row = (a, b) => `<div class="sd-row"><span class="sd-label">${a}</span><span class="sd-value">${b}</span></div>`;
       $('#nomDetail').innerHTML = row('Student', esc(n.name) + ' (' + esc(n.studentId) + ')') + row('Election', esc(e ? e.title : '—')) + row('Position', esc(n.position)) + row('Status', NOM_LABEL[n.status])
         + `<p class="text-sm" style="margin:0.75rem 0 0.25rem;font-weight:600">Manifesto</p><p class="text-sm">${esc(n.manifesto) || '—'}</p>`
@@ -7218,12 +7263,12 @@
     function renderDashNominations() {
       setText('dashActive', elections.filter(e => e.status === 'active').length); setText('dashUpcoming', elections.filter(e => e.status === 'upcoming').length); setText('dashPublished', elections.filter(e => e.status === 'published').length);
       const mine = nominations.filter(n => n.studentId === state.studentId);
-      $('#dashNominations').innerHTML = mine.length ? mine.map(n => { const e = elections.find(x => x.id === n.electionId); return `<div class="glass-solid vote-history-card"><div class="vh-header"><div><h4 style="font-size:0.9375rem">${esc(n.position)}</h4><span class="text-sm text-muted">${esc(e ? e.title : '')}</span>${n.reason && n.status !== 'approved' ? `<div class="text-sm" style="margin-top:0.25rem">Admin note: ${esc(n.reason)}</div>` : ''}</div><span class="badge ${NOM_BADGE[n.status]}">${NOM_LABEL[n.status]}</span></div></div>` }).join('') : '<div class="glass-solid" style="padding:1.5rem;text-align:center"><p class="text-muted">You have not submitted any nominations.</p></div>'
+      $('#dashNominations').innerHTML = mine.length ? mine.map(n => { const e = poolById(n.electionId); return `<div class="glass-solid vote-history-card"><div class="vh-header"><div><h4 style="font-size:0.9375rem">${esc(n.position)}</h4><span class="text-sm text-muted">${esc(e ? e.title : '')}</span>${n.reason && n.status !== 'approved' ? `<div class="text-sm" style="margin-top:0.25rem">Admin note: ${esc(n.reason)}</div>` : ''}</div><span class="badge ${NOM_BADGE[n.status]}">${NOM_LABEL[n.status]}</span></div></div>` }).join('') : '<div class="glass-solid" style="padding:1.5rem;text-align:center"><p class="text-muted">You have not submitted any nominations.</p></div>'
     }
-    function openStudentNomination() { const open = elections.filter(nomOpen); if (!open.length) { showToast('No nomination period is open right now.', 'info'); return } $('#snElection').innerHTML = open.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join(''); fillNomPositions(); openModal('modalStudentNom') }
-    function fillNomPositions() { const e = elections.find(x => x.id === parseInt($('#snElection').value)); $('#snPosition').innerHTML = (e ? e.posList : []).map(p => `<option>${esc(p)}</option>`).join('') }
+    function openStudentNomination() { const open = pools().filter(nomOpen); if (!open.length) { showToast('No nomination period is open right now.', 'info'); return } $('#snElection').innerHTML = open.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join(''); fillNomPositions(); openModal('modalStudentNom') }
+    function fillNomPositions() { const e = poolById($('#snElection').value); $('#snPosition').innerHTML = (e ? e.posList : []).map(p => `<option>${esc(p)}</option>`).join('') }
     function submitStudentNomination(ev) {
-      ev.preventDefault(); const e = elections.find(x => x.id === parseInt($('#snElection').value)); if (!e || !nomOpen(e)) { showToast('The nomination period is closed.', 'error'); return }
+      ev.preventDefault(); const e = poolById($('#snElection').value); if (!e || !nomOpen(e)) { showToast('The nomination period is closed.', 'error'); return }
       const pos = $('#snPosition').value; if (nominations.some(n => n.studentId === state.studentId && n.electionId === e.id && n.position === pos)) { showToast('You already nominated for this position.', 'error'); return }
       const files = [...$('#snDocs').files], ok = ['application/pdf', 'image/png', 'image/jpeg'];
       if (files.some(f => !ok.includes(f.type) || f.size > 2 * 1024 * 1024)) { showToast('Documents must be PDF, PNG or JPG, up to 2 MB each.', 'error'); return }
