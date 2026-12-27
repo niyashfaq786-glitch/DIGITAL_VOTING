@@ -313,9 +313,24 @@
     global.syncElectionSelectAll();
   };
 
+  function todayWithTimeValue(hhmm) {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const [hStr, mStr] = String(hhmm || "09:00").split(":");
+    const hh = pad(Math.min(23, Math.max(0, Number(hStr || 9))));
+    const mm = pad(Math.min(59, Math.max(0, Number(mStr || 0))));
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${hh}:${mm}`;
+  }
+
+  let cachedSchedulePolicy = {
+    default_start_time: "09:00",
+    default_end_time: "16:00",
+    anytime_lifecycle: true,
+  };
+
   global.openCreateElectionModal = async function openCreateElectionModal() {
     if (!global.state?.isAdmin) {
-      global.showToast?.("Sign in with an active admin MFA session first.", "error");
+      global.showToast?.("Sign in with an active verified admin session first.", "error");
       return;
     }
 
@@ -327,20 +342,18 @@
     const nomStartEl = document.getElementById("elNomStart");
     const nomEndEl = document.getElementById("elNomEnd");
 
-    const now = new Date();
-    const start = new Date(now.getTime() + 60 * 60 * 1000);
-    const end = new Date(now.getTime() + 25 * 60 * 60 * 1000);
     if (nameEl) nameEl.value = "";
     if (descEl) descEl.value = "";
     if (typeEl) typeEl.value = global.state?.electionDefaults?.type || "General";
-    if (startEl) startEl.value = toDatetimeLocalValue(start.toISOString());
-    if (endEl) endEl.value = toDatetimeLocalValue(end.toISOString());
-    if (nomStartEl) nomStartEl.value = "";
-    if (nomEndEl) nomEndEl.value = "";
 
     try {
       const settings = await global.dvApi.fetchPublicSettings();
       const catalog = settings?.academic_catalog || {};
+      cachedSchedulePolicy = {
+        default_start_time: catalog.default_start_time || "09:00",
+        default_end_time: catalog.default_end_time || "16:00",
+        anytime_lifecycle: catalog.anytime_lifecycle !== false,
+      };
       const defaultPositions =
         Array.isArray(catalog.default_positions) && catalog.default_positions.length
           ? catalog.default_positions
@@ -357,6 +370,13 @@
       });
     }
 
+    const defStart = todayWithTimeValue(cachedSchedulePolicy.default_start_time);
+    const defEnd = todayWithTimeValue(cachedSchedulePolicy.default_end_time);
+    if (startEl) startEl.value = defStart;
+    if (endEl) endEl.value = defEnd;
+    if (nomStartEl) nomStartEl.value = "";
+    if (nomEndEl) nomEndEl.value = "";
+
     global.syncElectionSelectAll();
     global.openModal?.("modalCreateElection");
     const form = document.querySelector("#modalCreateElection .modal-form");
@@ -366,17 +386,17 @@
   global.createElection = async function createElection(ev) {
     ev.preventDefault();
     if (!global.state?.isAdmin) {
-      global.showToast?.("Admin MFA session is required.", "error");
+      global.showToast?.("Admin session is required.", "error");
       return;
     }
 
     const title = (document.getElementById("elName")?.value || "").trim();
     const description = (document.getElementById("elDesc")?.value || "").trim();
     const electionType = document.getElementById("elType")?.value || "General";
-    const startRaw = document.getElementById("elStart")?.value;
-    const endRaw = document.getElementById("elEnd")?.value;
-    const nomStartRaw = document.getElementById("elNomStart")?.value;
-    const nomEndRaw = document.getElementById("elNomEnd")?.value;
+    const startRaw = document.getElementById("elStart")?.value || "";
+    const endRaw = document.getElementById("elEnd")?.value || "";
+    const nomStartRaw = document.getElementById("elNomStart")?.value || "";
+    const nomEndRaw = document.getElementById("elNomEnd")?.value || "";
 
     const positions = [...document.querySelectorAll(".el-pos-cb:checked")].map((cb) => cb.value);
     const departments = [...document.querySelectorAll(".el-dept-cb:checked")].map((cb) => cb.value);
@@ -386,7 +406,7 @@
       global.showToast?.("Enter election name.", "error");
       return;
     }
-    if (!startRaw || !endRaw || new Date(endRaw) <= new Date(startRaw)) {
+    if (!cachedSchedulePolicy.anytime_lifecycle && startRaw && endRaw && new Date(endRaw) <= new Date(startRaw)) {
       global.showToast?.("Voting end date & time must be after start date & time.", "error");
       return;
     }
@@ -394,7 +414,7 @@
       global.showToast?.("Select at least one position for this election.", "error");
       return;
     }
-    if (nomStartRaw && nomEndRaw && new Date(nomEndRaw) <= new Date(nomStartRaw)) {
+    if (!cachedSchedulePolicy.anytime_lifecycle && nomStartRaw && nomEndRaw && new Date(nomEndRaw) <= new Date(nomStartRaw)) {
       global.showToast?.("Nomination end date & time must be after start date & time.", "error");
       return;
     }
@@ -404,8 +424,8 @@
         title,
         description,
         electionType,
-        votingStartsAt: new Date(startRaw).toISOString(),
-        votingEndsAt: new Date(endRaw).toISOString(),
+        votingStartsAt: startRaw ? new Date(startRaw).toISOString() : null,
+        votingEndsAt: endRaw ? new Date(endRaw).toISOString() : null,
         nominationStartsAt: nomStartRaw ? new Date(nomStartRaw).toISOString() : null,
         nominationEndsAt: nomEndRaw ? new Date(nomEndRaw).toISOString() : null,
         positions,
@@ -416,7 +436,7 @@
       global.closeModal?.("modalCreateElection");
       ev.target.reset();
       global.syncElectionSelectAll();
-      global.showToast?.(`Election "${title}" created!`, "success");
+      global.showToast?.(`Election "${title}" created! Start or close anytime from Actions.`, "success");
       await global.renderAdminElectionsTable();
       await global.renderAdminDashboard?.();
       await global.refreshPublicData?.();

@@ -776,6 +776,9 @@
       setVal("setContactPhone", col.contact_phone || "");
       setVal("setDeptsCsv", (cat.departments || []).join(", "));
       setVal("setYearsCsv", (cat.years || []).join(", "));
+      setVal("setDefaultStartTime", cat.default_start_time || "09:00");
+      setVal("setDefaultEndTime", cat.default_end_time || "16:00");
+      setChk("setAnytimeLifecycle", cat.anytime_lifecycle !== false);
       setVal("setPauseThreshold", proc.pause_threshold ?? 2);
       setVal("setSuspendThreshold", proc.suspend_threshold ?? 4);
       setVal("setRetentionDays", proc.retention_days ?? 30);
@@ -810,6 +813,9 @@
       ...(loadedSettings.academic_catalog || {}),
       departments: splitList(document.getElementById("setDeptsCsv")?.value),
       years: splitList(document.getElementById("setYearsCsv")?.value),
+      default_start_time: document.getElementById("setDefaultStartTime")?.value || "09:00",
+      default_end_time: document.getElementById("setDefaultEndTime")?.value || "16:00",
+      anytime_lifecycle: !!document.getElementById("setAnytimeLifecycle")?.checked,
     };
     const proctoringPolicy = {
       ...(loadedSettings.proctoring_policy || {}),

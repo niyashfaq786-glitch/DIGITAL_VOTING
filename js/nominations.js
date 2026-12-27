@@ -23,9 +23,28 @@
   let adminNominations = [];
   let currentNominationId = null;
 
+  let nomSchedulePolicy = {
+    default_start_time: "09:00",
+    default_end_time: "16:00",
+    anytime_lifecycle: true,
+  };
+
+  function todayAtTime(hhmm) {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const [hStr, mStr] = String(hhmm || "09:00").split(":");
+    const hh = pad(Math.min(23, Math.max(0, Number(hStr || 9))));
+    const mm = pad(Math.min(59, Math.max(0, Number(mStr || 0))));
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${hh}:${mm}`;
+  }
+
   function isNomWindowOpen(pool) {
-    if (!pool || !pool.nomStart || !pool.nomEnd) return false;
+    if (!pool) return false;
     if (pool.candidateListPublished) return false;
+    if (pool.status === "closed" || pool.status === "published") return false;
+    const anytime = global.dvStudentContext ? global.dvStudentContext.anytimeLifecycle !== false : true;
+    if (anytime) return true;
+    if (!pool.nomStart || !pool.nomEnd) return false;
     const now = Date.now();
     return now >= new Date(pool.nomStart).getTime() && now <= new Date(pool.nomEnd).getTime();
   }
@@ -249,8 +268,17 @@
     const esc = global.dvUi.esc;
     if (global.state?.isAdmin) {
       try {
-        const data = await global.dvApi.fetchAdminNominationsData();
+        const [data, settings] = await Promise.all([
+          global.dvApi.fetchAdminNominationsData(),
+          global.dvApi.fetchPublicSettings().catch(() => null),
+        ]);
         adminPools = data.pools || [];
+        const cat = settings?.academic_catalog || {};
+        nomSchedulePolicy = {
+          default_start_time: cat.default_start_time || "09:00",
+          default_end_time: cat.default_end_time || "16:00",
+          anytime_lifecycle: cat.anytime_lifecycle !== false,
+        };
       } catch {
         // Use cached adminPools if available
       }
@@ -278,8 +306,16 @@
     if (titleInput) titleInput.value = pool && standalone ? pool.title : "";
     const startInput = document.getElementById("nomSetupStart");
     const endInput = document.getElementById("nomSetupEnd");
-    if (startInput) startInput.value = pool?.nomStart ? String(pool.nomStart).slice(0, 16) : "";
-    if (endInput) endInput.value = pool?.nomEnd ? String(pool.nomEnd).slice(0, 16) : "";
+    if (startInput) {
+      startInput.value = pool?.nomStart
+        ? String(pool.nomStart).slice(0, 16)
+        : todayAtTime(nomSchedulePolicy.default_start_time);
+    }
+    if (endInput) {
+      endInput.value = pool?.nomEnd
+        ? String(pool.nomEnd).slice(0, 16)
+        : todayAtTime(nomSchedulePolicy.default_end_time);
+    }
 
     document.querySelectorAll(".nom-pos-cb").forEach((cb) => {
       cb.checked = !!pool && (pool.posList || []).includes(cb.value);
@@ -320,13 +356,15 @@
       global.showToast?.("Enter a nomination name.", "error");
       return;
     }
-    if (!nomStart || !nomEnd) {
-      global.showToast?.("Choose when nominations open and close.", "error");
-      return;
-    }
-    if (new Date(nomEnd) <= new Date(nomStart)) {
-      global.showToast?.("Nomination close time must be after the open time.", "error");
-      return;
+    if (!nomSchedulePolicy.anytime_lifecycle) {
+      if (!nomStart || !nomEnd) {
+        global.showToast?.("Choose when nominations open and close.", "error");
+        return;
+      }
+      if (new Date(nomEnd) <= new Date(nomStart)) {
+        global.showToast?.("Nomination close time must be after the open time.", "error");
+        return;
+      }
     }
     if (!positions.length) {
       global.showToast?.("Select at least one position.", "error");
@@ -337,8 +375,8 @@
       await global.dvApi.configureNominationDrive({
         electionId: eid ? Number(eid) : null,
         title,
-        nomStart,
-        nomEnd,
+        nomStart: nomStart || null,
+        nomEnd: nomEnd || null,
         positions,
       });
       global.closeModal("modalCreateNomination");

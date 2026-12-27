@@ -6710,13 +6710,11 @@
             <option>Referendum</option>
           </select></div>
         <div class="form-row">
-          <div class="form-group"><label>Start Date &amp; Time *</label><input type="datetime-local" id="elStart"
-              required></div>
-          <div class="form-group"><label>End Date &amp; Time *</label><input type="datetime-local" id="elEnd" required>
+          <div class="form-group"><label>Start Date &amp; Time <span class="text-xs text-muted">(default 09:00 AM)</span></label><input type="datetime-local" id="elStart"></div>
+          <div class="form-group"><label>End Date &amp; Time <span class="text-xs text-muted">(default 04:00 PM)</span></label><input type="datetime-local" id="elEnd">
           </div>
         </div>
-        <p class="text-sm text-muted" style="margin-top:-0.75rem;margin-bottom:1.25rem">Set the exact date and time
-          voting opens and closes — the gap between them is the election's time window.</p>
+        <p class="text-sm text-muted" style="margin-top:-0.75rem;margin-bottom:1.25rem">College voting defaults to 9:00 AM – 4:00 PM, and administrators can create, start, or close elections at any time.</p>
         <div class="form-row">
           <div class="form-group"><label>Nomination Open (optional)</label><input type="datetime-local" id="elNomStart">
           </div>
@@ -6773,11 +6771,12 @@
             onchange="loadNominationSetup()"></select></div>
         <div class="form-group" id="nomSetupTitleWrap"><label for="nomSetupTitle">Nomination name *</label><input type="text" id="nomSetupTitle" placeholder="e.g. College Union Nominations 2027"></div>
         <div class="nom-setup-fields">
-          <div class="form-group"><label for="nomSetupStart">Nomination Opens *</label><input type="datetime-local"
-              id="nomSetupStart" required></div>
-          <div class="form-group"><label for="nomSetupEnd">Nomination Closes *</label><input type="datetime-local"
-              id="nomSetupEnd" required></div>
+          <div class="form-group"><label for="nomSetupStart">Nomination Opens <span class="text-xs text-muted">(default 09:00 AM)</span></label><input type="datetime-local"
+              id="nomSetupStart"></div>
+          <div class="form-group"><label for="nomSetupEnd">Nomination Closes <span class="text-xs text-muted">(default 04:00 PM)</span></label><input type="datetime-local"
+              id="nomSetupEnd"></div>
         </div>
+        <p class="text-xs text-muted" style="margin-top:-0.5rem;margin-bottom:1rem">Defaults to 9:00 AM – 4:00 PM college hours; you can create and open nominations at any time.</p>
         <div class="form-group">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.5rem">
             <label style="margin:0">Positions *</label>
@@ -6925,6 +6924,11 @@
         <div class="form-group"><label>Contact Phone</label><input type="text" id="setContactPhone"></div>
         <div class="form-group"><label>Departments (comma-separated)</label><textarea id="setDeptsCsv" rows="2" required></textarea></div>
         <div class="form-group"><label>Academic Years (comma-separated)</label><input type="text" id="setYearsCsv" required></div>
+        <div class="form-row">
+          <div class="form-group"><label>Default College Start Time</label><input type="time" id="setDefaultStartTime" value="09:00" required></div>
+          <div class="form-group"><label>Default College End Time (max 16:00)</label><input type="time" id="setDefaultEndTime" value="16:00" required></div>
+        </div>
+        <label class="form-check" style="margin-bottom:0.75rem"><input type="checkbox" id="setAnytimeLifecycle" checked> Allow creating, starting, and closing elections &amp; nominations at any time</label>
         <div class="form-row">
           <div class="form-group"><label>Proctor Pause Threshold</label><input type="number" id="setPauseThreshold" min="1" max="10" required></div>
           <div class="form-group"><label>Proctor Suspend Threshold</label><input type="number" id="setSuspendThreshold" min="2" max="15" required></div>

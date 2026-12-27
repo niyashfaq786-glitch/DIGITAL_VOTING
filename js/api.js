@@ -244,6 +244,9 @@
       };
     });
 
+    const settings = await fetchPublicSettings().catch(() => null);
+    const catalog = settings?.academic_catalog || {};
+
     const poolByIdMap = new Map(allPools.map((x) => [x.id, x]));
     const myNominations = (nomRows || []).map((n) => ({
       ...n,
@@ -255,6 +258,7 @@
       profile,
       student,
       allPools,
+      anytimeLifecycle: catalog.anytime_lifecycle !== false,
       elections: allPools.filter((e) => e.type !== "NominationDrive" && e.isEligible),
       drives: allPools.filter((e) => e.type === "NominationDrive" && e.isEligible),
       votedElectionIds: (votedRows || []).filter((v) => v.has_voted).map((v) => v.election_id),
@@ -429,8 +433,8 @@
     const { data, error } = await client().rpc("configure_nomination_drive", {
       p_election_id: electionId ? Number(electionId) : null,
       p_title: title || null,
-      p_nomination_starts_at: new Date(nomStart).toISOString(),
-      p_nomination_ends_at: new Date(nomEnd).toISOString(),
+      p_nomination_starts_at: nomStart ? new Date(nomStart).toISOString() : null,
+      p_nomination_ends_at: nomEnd ? new Date(nomEnd).toISOString() : null,
       p_positions: positions,
     });
     if (error) throw error;
