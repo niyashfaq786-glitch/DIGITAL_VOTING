@@ -261,9 +261,10 @@
         return;
       }
 
-      // Enforce TOTP MFA (aal2) before granting Admin Portal access
-      await global.dvAuth.requireAdminMfaIfConfigured();
+      // Enforce verified email before granting Admin Portal access (email-only verification)
+      await global.dvAuth.requireAdminEmailVerified();
 
+      global.state = global.state || {};
       global.state.isAdmin = true;
       const topName = document.getElementById("adminTopName");
       const profDisp = document.getElementById("profileDisplayName");
@@ -282,7 +283,7 @@
       ]);
       global.showToast?.(`Welcome, ${profile.full_name}.`, "success");
     } catch (err) {
-      global.state.isAdmin = false;
+      if (global.state) global.state.isAdmin = false;
       global.showToast?.(err?.message || "Unable to complete administrator login.", "error");
     } finally {
       if (submitBtn) submitBtn.disabled = false;
@@ -290,7 +291,7 @@
   };
 
   global.handleAdminLogout = async function handleAdminLogout() {
-    global.state.isAdmin = false;
+    if (global.state) global.state.isAdmin = false;
     await global.dvSupabase?.auth.signOut().catch(() => {});
     global.navigateTo?.("landing");
     global.showToast?.("Admin session ended.", "info");

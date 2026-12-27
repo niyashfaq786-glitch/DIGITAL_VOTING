@@ -1,6 +1,6 @@
 # Digital Vote — Secure College Elections Platform
 
-Digital Vote is a static-frontend + Supabase-backed college election platform designed for strict ballot anonymity, verified student participation, active MFA administrator workflows, and transparent aggregate reporting.
+Digital Vote is a static-frontend + Supabase-backed college election platform designed for strict ballot anonymity, email-verified student and administrator access, and transparent aggregate reporting.
 
 ---
 
@@ -11,7 +11,7 @@ Digital Vote is a static-frontend + Supabase-backed college election platform de
   - Pinned libraries in `index.html`: `lucide@0.469.0`, `xlsx@0.20.3` (SheetJS), `chart.js@4.4.7`, `@supabase/supabase-js@2.49.4`
   - Hardened response headers via `vercel.json` (`Content-Security-Policy`, `Permissions-Policy` locking out camera/microphone/geolocation, `X-Frame-Options: DENY`, `HSTS`)
 - **Backend (Supabase PostgreSQL + Auth + RLS + Storage + Edge Functions)**:
-  - **PostgreSQL + RLS (`supabase/migrations/0001`–`0008`)**: Default-deny RLS on all exposed tables; privilege-escalating actions exposed strictly through guarded `SECURITY DEFINER` RPCs verifying `auth.uid()` and role/`aal2`.
+  - **PostgreSQL + RLS (`supabase/migrations/0001`–`0009`)**: Default-deny RLS on all exposed tables; privilege-escalating actions exposed strictly through guarded `SECURITY DEFINER` RPCs verifying `auth.uid()`, active role, and confirmed email.
   - **Anonymous Ballot Separation**: Ballots are inserted via atomic `submit_ballot` into `private.ballots` (unexposed `private` schema, revoked from `anon` and `authenticated`, containing no user/voter/session/sequence identifiers), while `public.voter_status` records only boolean participation (`has_voted = true`).
   - **Edge Functions (`supabase/functions/`)**: `student-login`, `resend-student-verification`, `provision-students`, `admin-student-reset-password`, `revoke-user-sessions`, `admin-register`, `bootstrap-first-admin`, `admin-decision-sync`.
   - **Private Storage**: `avatars` and `nomination-documents` use signed-URL access; `candidate-photos` holds approved published portraits only.
@@ -25,7 +25,7 @@ Digital Vote is a static-frontend + Supabase-backed college election platform de
 
 1. **Strict Ballot Secrecy**: `submit_ballot` inserts choices in randomized order into `private.ballots` after locking `voter_status`. Client memory (`state.voting.selections`) is cleared immediately upon DB acceptance.
 2. **Voting-Only Proctoring**: `js/proctor.js` runs only on active voting/review screens. Webcam and microphone remain off (`Permissions-Policy: camera=(), microphone=()`). Graduated response (warning -> pause/revalidate -> suspend for admin review) never invalidates or deletes an already-accepted ballot.
-3. **Active-MFA Admin Control**: Public admin registration creates a `pending` request only (`admin_applicant`). Entering the Admin Portal and invoking admin RPCs/Edge Functions require `role = 'admin'`, `account_status = 'active'`, and TOTP MFA (`aal2`).
+3. **Email-Verified Active Admin Control**: Public admin registration creates a `pending` request only (`admin_applicant`). Entering the Admin Portal and invoking admin RPCs/Edge Functions require `role = 'admin'`, `account_status = 'active'`, and a confirmed email address (email-only verification; TOTP two-factor is disabled).
 4. **No Client Secrets**: `js/config.js` contains only `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
 
 ---
@@ -34,7 +34,7 @@ Digital Vote is a static-frontend + Supabase-backed college election platform de
 
 ### 1. Supabase Configuration
 
-- **Migrations & Edge Functions**: Already applied to Supabase project ref `adntyyuzaeegmxvpxmdr` (`0001`–`0008` + 8 Edge Functions). Re-deploying SQL or functions from this repository uses the files under `supabase/migrations/` and `supabase/functions/`.
+- **Migrations & Edge Functions**: Already applied to Supabase project ref `adntyyuzaeegmxvpxmdr` (`0001`–`0009` + 8 Edge Functions). Re-deploying SQL or functions from this repository uses the files under `supabase/migrations/` and `supabase/functions/`.
 - **Edge Function Secrets**: In Supabase Dashboard (**Edge Functions -> Secrets**), configure:
   - `BOOTSTRAP_SECRET` — Strong random secret for one-time first-admin bootstrap.
   - `SITE_URL` — Production Vercel URL (e.g. `https://digital-vote.vercel.app`).
@@ -53,7 +53,7 @@ Public registration never auto-approves admins. After deploying:
    npm install
    node bootstrap-first-admin.mjs --email admin@gptcpalakkad.ac.in --name "Chief Election Officer" --staff-id CEO001
    ```
-3. Log in via the Admin Portal (`admin-login`), verify email if required, and complete TOTP MFA enrollment (`aal2`). Subsequent admins register via `#page-admin-register` and are approved inside **Admin Approvals**.
+3. Log in via the Admin Portal (`admin-login`) after confirming your email address. Subsequent admins register via `#page-admin-register`, verify their email, and are approved inside **Admin Approvals**.
 
 ### 3. Vercel Deployment (Zero-Build Static Hosting)
 

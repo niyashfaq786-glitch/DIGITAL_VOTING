@@ -668,7 +668,8 @@
       if (deptEl) deptEl.value = profile.department || "";
       if (lastLoginEl) {
         const ts = user.last_sign_in_at ? global.formatDateTime(user.last_sign_in_at) : "Active session";
-        lastLoginEl.textContent = `Administrator (${global.dvAuthState?.aal === "aal2" ? "MFA Verified" : "AAL1"}) · Last sign-in: ${ts}`;
+        const emailStatus = user.email_confirmed_at ? "Email Verified" : "Email Unverified";
+        lastLoginEl.textContent = `Administrator (${emailStatus}) · Last sign-in: ${ts}`;
       }
 
       const fallbackAvatar = global.dvUi.initialsAvatarDataUrl(displayName);

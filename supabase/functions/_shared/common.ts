@@ -71,6 +71,9 @@ export async function requireActiveAdminMfa(
   if (userErr || !userData.user) {
     return jsonResponse({ error: "Invalid or expired session." }, 401);
   }
+  if (!userData.user.email_confirmed_at) {
+    return jsonResponse({ error: "Verify your email address first." }, 403);
+  }
 
   const userId = userData.user.id;
   const { data: profile, error: profErr } = await adminClient

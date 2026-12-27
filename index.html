@@ -5,9 +5,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#FFFFFF">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Digital Vote">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230F7A55'/%3E%3Cpath d='M20 33l8 8 16-18' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <title>Digital Vote — Secure College Elections</title>
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap"
@@ -6494,7 +6496,7 @@
                 </div>
                 <div>
                   <h3 style="font-size:1.125rem" id="profileDisplayName">Election Administrator</h3>
-                  <p class="text-muted text-sm" id="adminProfileLastLogin">Administrator &bull; Active MFA Session</p>
+                  <p class="text-muted text-sm" id="adminProfileLastLogin">Administrator &bull; Email Verified</p>
                 </div>
               </div>
               <form onsubmit="saveAdminProfile(event)">
@@ -6543,7 +6545,7 @@
                   </div>
                   <h4 style="font-size:0.9375rem">Security</h4>
                 </div>
-                <p class="text-sm text-muted">Update your password. Admin TOTP two-factor authentication (AAL2) is enforced on every login.</p>
+                <p class="text-sm text-muted">Update your password. Verified email confirmation is required for all accounts.</p>
               </div>
               <div class="glass-solid" style="padding:1.25rem;cursor:pointer"
                 onclick="openSystemSettingsModal()">
@@ -6936,30 +6938,6 @@
       </form>
     </div>
   </div>
-  <!-- Admin TOTP MFA Modal -->
-  <div class="modal-overlay center" id="modalAdminMfa">
-    <div class="modal center">
-      <div class="modal-icon" style="background:rgba(26, 163, 122,0.1);color:var(--accent)"><i
-          data-lucide="shield-check" style="width:28px;height:28px"></i></div>
-      <h3 id="mfaModalTitle">Verify Two-Factor Code</h3>
-      <p id="mfaModalDesc">Enter the 6-digit TOTP code from your authenticator app.</p>
-      <div id="mfaEnrollWrap" class="hidden" style="margin:1rem 0;text-align:center">
-        <img id="mfaQrImg" alt="Scan TOTP QR code" style="width:168px;height:168px;margin:0 auto 0.75rem;border-radius:8px;border:1px solid var(--border);background:#fff;padding:6px">
-        <p class="text-xs text-muted">Manual key: <code id="mfaSecretText" style="user-select:all"></code></p>
-      </div>
-      <form class="modal-form" onsubmit="submitAdminMfaVerify(event)" style="text-align:left">
-        <div class="form-group">
-          <label for="mfaTotpCode">6-Digit Authenticator Code</label>
-          <input type="text" id="mfaTotpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-outline" onclick="cancelAdminMfa()">Cancel</button>
-          <button type="submit" class="btn btn-primary">Verify &amp; Continue</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <div class="toast-container" id="toastContainer"></div>
 
   <footer class="site-footer" id="siteFooter">
@@ -6993,21 +6971,21 @@
 
   <script>
     /* ===== DATA ===== */
-    let elections = [];
+    var elections = [];
 
-    let candidates = [];
+    var candidates = [];
 
-    let students = [];
+    var students = [];
 
-    const resultData = {};
+    var resultData = {};
 
-    let auditLogs = [];
+    var auditLogs = [];
 
     /* ===== STATE ===== */
-    let state = { currentPage: 'landing', isLoggedIn: false, isAdmin: false, voting: { electionId: null, selections: {}, currentStep: 0, submitted: false }, adminPage: 'dashboard', votedElections: new Set(), charts: {}, resultsPublished: false, electionDefaults: { type: 'General', durationDays: 7 }, notifPrefs: { email: true, inApp: true, resultsReady: false }, profilePhoto: '', adminProfilePhoto: '' };
-    let nextCandId = 1;
-    let nextElectionId = 1;
-    let drives = []; // nominations created without an election
+    var state = { currentPage: 'landing', isLoggedIn: false, isAdmin: false, voting: { electionId: null, selections: {}, currentStep: 0, submitted: false }, adminPage: 'dashboard', votedElections: new Set(), charts: {}, resultsPublished: false, electionDefaults: { type: 'General', durationDays: 7 }, notifPrefs: { email: true, inApp: true, resultsReady: false }, profilePhoto: '', adminProfilePhoto: '' };
+    var nextCandId = 1;
+    var nextElectionId = 1;
+    var drives = []; // nominations created without an election
     const pools = () => [...elections, ...drives];
     const poolById = id => pools().find(x => String(x.id) === String(id));
 
@@ -7448,7 +7426,7 @@
     /* ===== UI LAYER: verification, nominations, students, security, lifecycle =====
        PREVIEW NOTE: data lives in memory only. Real checks (login, email verification, eligibility,
        ballot acceptance, session control, audit) are enforced by Supabase in Phases 2-5, never by this file. */
-    let nominations = [], nomUid = 1, securityAlerts = [], nomOpenId = null, askFn = null, askNeedReason = false, impRows = [], pEvents = 0;
+    var nominations = [], nomUid = 1, securityAlerts = [], nomOpenId = null, askFn = null, askNeedReason = false, impRows = [], pEvents = 0;
     const publishedLists = new Set();
     const NOM_LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', correction: 'Correction Required' };
     const NOM_BADGE = { pending: 'badge-warning', approved: 'badge-success', rejected: 'badge-danger', correction: 'badge-info' };
