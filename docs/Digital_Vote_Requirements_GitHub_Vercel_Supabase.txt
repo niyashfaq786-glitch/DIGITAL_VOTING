@@ -1,0 +1,399 @@
+DIGITAL VOTE FULL SOFTWARE REQUIREMENTS SPECIFICATION (SRS) FINAL
+CONSOLIDATED REQUIREMENTS – VERSION 3.0 GPTC PALAKKAD
+
+1.  INTRODUCTION
+
+1.1 Purpose This SRS defines functional, security, privacy, database,
+usability, performance, reliability, testing and operational
+requirements for Digital Vote.
+
+1.2 Scope The platform supports public information, student provisioning
+and email verification, administrator registration and approval,
+elections, nominations, candidate approval, secure online voting,
+voting-only proctoring, anonymous ballots, results, audit logs and
+administration.
+
+1.3 User classes - Public visitor: public pages and published results
+only. - Student: own account, eligible elections, nominations and
+voting. - Pending administrator: registration status only; no admin
+privileges. - Active administrator: authorised admin operations
+according to permissions. - Trusted bootstrap operator: controlled
+first-admin provisioning. - System operator: approved infrastructure and
+secret management.
+
+1.4 Definitions Student ID: college-issued unique identifier. Registered
+email: address supplied/approved by authorised college staff. Admin
+registration request: request from prospective administrator. Pending
+admin: applicant awaiting approval. Active admin: approved, enabled
+administrator with required authentication/MFA. Ballot: anonymous record
+of submitted choices. RLS: PostgreSQL Row Level Security.
+
+2.  PRODUCT OVERVIEW AND CONSTRAINTS
+
+2.1 Technology Frontend HTML5, CSS3, Vanilla JavaScript ES6+; backend
+Supabase Auth, PostgreSQL, RLS, Storage and secure database functions;
+Lucide, Chart.js and SheetJS where needed with pinned versions. GitHub
+is the source-code repository/version-control platform. Vercel hosts
+the frontend and provides production and preview deployments connected
+to the approved GitHub repository. Supabase provides Auth, PostgreSQL,
+RLS, Storage and secure backend functions. Only the Supabase project
+URL and public anon/publishable key may be exposed in browser code.
+Privileged secrets remain in trusted server-side environments and
+outside the browser/public repository. No PHP, separate Node/Express
+backend, Django or Firebase unless explicitly approved.
+
+2.2 UI Preserve existing typography, colours, cards, navigation, mobile
+bottom navigation, admin drawer, themes, branding and responsive
+behaviour. Inspect before editing.
+
+2.3 Hosting and deployment GitHub is the source repository. Vercel is
+the frontend hosting/deployment platform, connected to GitHub for
+automatic production and preview deployments. Supabase is the backend.
+Determine the actual framework/build settings and output directory by
+inspecting the repository; do not guess. Production deploys from the
+approved production branch. Preview deployments must be reviewed and
+must not unintentionally access production election data. Configure
+Vercel environment variables separately for Development, Preview and
+Production. Client-side configuration may contain only the Supabase
+URL and public anon/publishable key. Privileged keys, database
+passwords and SMTP credentials must never be exposed to browser code,
+Git history or public build artifacts. Configure the Supabase Auth
+Site URL and exact allowed redirect URLs for the production domain
+and approved preview URLs; avoid broad wildcard redirects. Use HTTPS.
+Prefer separate Supabase projects for staging/development and
+production where practical. Verify deployment status, build logs,
+authentication redirects, page refresh/deep links, asset paths and
+production smoke tests. Document Vercel rollback and database
+migration recovery as separate procedures.
+
+2.4 Principles Database-side enforcement is authoritative. Frontend
+visibility is not access control. Apply least privilege, privacy by
+design, data minimisation and auditability.
+
+3.  FUNCTIONAL REQUIREMENTS
+
+3.1 Public website FR-PUB-01: Provide landing, About/help/privacy and
+public election information. FR-PUB-02: Public results appear only after
+authorised publication. FR-PUB-03: Public pages never expose private
+student data, credentials, ballots or internal logs.
+
+3.2 Student provisioning/import FR-STU-01: Disable public student
+self-registration. FR-STU-02: Authorised admins import CSV/XLSX with
+Student ID, assigned numeric password, full name, registered email and
+optional department/programme/year/semester. FR-STU-03: Preview and
+validate every row. FR-STU-04: Detect missing/invalid values, duplicate
+IDs/emails where disallowed and existing-account conflicts. FR-STU-05:
+Provide row-level success/failure without displaying passwords.
+FR-STU-06: Provision through trusted local/server-side process; never
+expose service-role key. FR-STU-07: Passwords handled only by Supabase
+Auth; never plaintext in tables, browser storage, logs or audit.
+FR-STU-08: Protect/delete temporary credential files according to
+policy. FR-STU-09: Students cannot change assigned ID/password/email
+through portal. FR-STU-10: Admins may correct approved identity data or
+initiate reset but cannot retrieve existing passwords. FR-STU-11:
+Recommended random numeric password length at least 10 digits unless
+college policy differs. FR-STU-12: Apply rate limits and progressive
+delays.
+
+3.3 Student email verification FR-VER-01: Admin supplies registered
+email during provisioning. FR-VER-02: Student logs in using Student ID
+and assigned numeric password. FR-VER-03: Trusted backend maps Student
+ID to registered email; never expose roster mapping. FR-VER-04: If
+unverified, send link to registered email. FR-VER-05: Student clicks
+link and returns to login. FR-VER-06: Use Supabase Auth confirmation or
+approved provider flow, HTTPS, approved redirects, expiry and replay
+protections supported; no insecure custom token. FR-VER-07: Student logs
+in again after verification. FR-VER-08: Access requires valid
+credentials, confirmed email, active roster and enabled account.
+FR-VER-09: Deny unverified direct URL/API access. FR-VER-10: Admin sees
+pending/verified/disabled/resend-required states and may resend with
+rate limits. FR-VER-11: Avoid account enumeration and email mapping
+disclosure.
+
+3.4 Admin registration and approval FR-ADMREG-01: Provide an Admin
+Registration page/workflow. FR-ADMREG-02: Collect only college-approved
+details such as name, official email and staff/department identifier if
+required. FR-ADMREG-03: Password handled by Supabase Auth; never
+plaintext in app database. FR-ADMREG-04: Validate fields, duplicate
+requests and existing accounts. FR-ADMREG-05: Verify applicant email
+through approved provider flow. FR-ADMREG-06: Every request begins in
+pending state. FR-ADMREG-07: Pending applicant receives no admin
+privileges. FR-ADMREG-08: Pending applicant cannot access dashboard,
+student records, elections, nominations, voting monitor, result
+controls, audit logs or settings. FR-ADMREG-09: Display
+registration-awaiting-approval status. FR-ADMREG-10: Public registration
+never directly assigns admin role. FR-ADMREG-11: Only an already active,
+authorised admin may approve or reject pending request. FR-ADMREG-12:
+Pending admins cannot approve. FR-ADMREG-13: Students cannot approve.
+FR-ADMREG-14: Admin cannot approve own request. FR-ADMREG-15: Verify
+approver active status and permission server-side/database-side at
+decision time. FR-ADMREG-16: Approval/rejection is atomic, audited and
+protected against replay/duplicate decisions. FR-ADMREG-17: Audit
+request, approver, decision, timestamp and reason. FR-ADMREG-18:
+Rejection requires reason and grants no privileges. FR-ADMREG-19:
+Support pending, approved, rejected, suspended and disabled states as
+appropriate. FR-ADMREG-20: Notify applicant through approved channel.
+FR-ADMREG-21: Assign admin role only through trusted authorised
+operation after approval. FR-ADMREG-22: Require MFA before protected
+admin access. FR-ADMREG-23: Disable/suspend must revoke access and
+sessions. FR-ADMREG-24: Registration request queue visible only to
+active authorised admins. FR-ADMREG-25: Queue shows applicant approved
+details, email verification, submission date, status, approve/reject
+actions, rejection reason and decision history. FR-ADMREG-26: Do not
+expose applicant details to public/students. FR-ADMREG-27: First active
+admin must be created through restricted trusted bootstrap controlled by
+college/project owner; never unrestricted public first-admin
+registration. FR-ADMREG-28: Protect bootstrap secrets and document/audit
+process where feasible. FR-ADMREG-29: All subsequent requests use
+active-admin approval workflow.
+
+3.5 Student portal FR-PORTAL-01: Verified active students access
+dashboard. FR-PORTAL-02: Students view only own permitted profile.
+FR-PORTAL-03: Students view eligible elections. FR-PORTAL-04: Students
+submit/track nominations. FR-PORTAL-05: Voting only during active
+eligible election. FR-PORTAL-06: Clear loading, validation, success,
+empty and error states. FR-PORTAL-07: No viewing another student’s
+profile or participation.
+
+3.6 Nomination management FR-NOM-01: Replace ordinary Add Candidates
+with Nomination Management. FR-NOM-02: Admin configures nomination
+periods by election/position. FR-NOM-03: Eligible verified students may
+self-nominate during configured period. FR-NOM-04: Capture nomination
+details, manifesto and approved supporting documents. FR-NOM-05:
+Database validates eligibility, election/position, window and duplicate
+rules. FR-NOM-06: Admin reviews details and authorised documents.
+FR-NOM-07: Admin approves, rejects with reason or requests correction
+with reason. FR-NOM-08: Keep decision history. FR-NOM-09: Only approved
+nominations create candidates. FR-NOM-10: Publish final list before
+voting. FR-NOM-11: Show pending/approved/rejected/correction-required
+counts and filters. FR-NOM-12: Validate file type, size, content and
+access. FR-NOM-13: Manual exceptional nominations require separate
+permission/audit. FR-NOM-14: No candidate-symbol fields/uploads/UI.
+
+3.7 Election management FR-ELEC-01: Admin creates/configures elections.
+FR-ELEC-02: Configure title, description, dates, departments,
+programmes, years/semesters, positions, nomination dates, eligibility
+and status. FR-ELEC-03: Positions and eligibility configurable; do not
+hardcode unconfirmed college rules. FR-ELEC-04: Lifecycle Upcoming →
+Active → Closed → Published. FR-ELEC-05: Enforce lifecycle/time rules in
+database. FR-ELEC-06: Reopen only with authorised confirmation/audit.
+FR-ELEC-07: Two-person approval for high-impact actions where feasible.
+
+3.8 Secure voting FR-VOTE-01: Only verified, active, eligible students
+vote. FR-VOTE-02: At most one accepted ballot per student/election per
+configured structure. FR-VOTE-03: Only during active election window.
+FR-VOTE-04: Server-controlled voting session. FR-VOTE-05: Database
+validates election, eligibility, candidates, positions, session and
+duplicate status. FR-VOTE-06: Atomic submission; protect
+race/replay/duplicate requests. FR-VOTE-07: Review and explicit final
+confirmation. FR-VOTE-08: Success only after database confirmation.
+FR-VOTE-09: Frontend state is not authoritative. FR-VOTE-10: Deny direct
+ballot reads to students/ordinary admins. FR-VOTE-11: Admins cannot edit
+individual ballots. FR-VOTE-12: Reject tampered IDs, malformed payloads
+and unauthorised calls. FR-VOTE-13: Rate-limit voting endpoints.
+FR-VOTE-14: Proctoring alert cannot delete/invalidate accepted ballot.
+
+3.9 Ballot anonymity FR-ANON-01: Ballot contains no Student ID, user ID,
+email, profile ID or direct voter identifier. FR-ANON-02: No direct
+foreign key from ballot to voter. FR-ANON-03: No per-student choice
+history or votedFor. FR-ANON-04: Participation separate from ballot
+contents. FR-ANON-05: Avoid identifying timestamps, session IDs,
+deterministic sequences and joinable metadata. FR-ANON-06: Review
+timing, logs, backups and access for correlation risks. FR-ANON-07:
+Students and ordinary admins cannot read ballot rows. FR-ANON-08:
+Results aggregate only. FR-ANON-09: Logs never contain choices.
+FR-ANON-10: Document residual risks and require independent review
+before real election.
+
+3.10 Voting-only proctoring FR-PROC-01: Start only in secure voting
+mode; stop on accepted submission, termination or expiry. FR-PROC-02: No
+monitoring during ordinary login/dashboard. FR-PROC-03: Signals may
+include visibility, focus loss, navigation, refresh, page departure,
+network loss, expiry and suspicious requests. FR-PROC-04: Browser
+signals are imperfect, not proof. FR-PROC-05: Developer-tools detection
+weak signal only. FR-PROC-06: Detect replay, concurrent sessions,
+invalid payloads and unusual rates. FR-PROC-07: One active session per
+student/election where feasible; server validation, expiry/revocation.
+FR-PROC-08: Graduated warning, pause/revalidation, suspension/review,
+authorised revocation. FR-PROC-09: Never invalidate accepted ballot due
+to false positive. FR-PROC-10: Reactivation requires authorised review
+and cannot enable second accepted vote. FR-PROC-11: Admin monitor shows
+sessions/alerts, not choices. FR-PROC-12: Log only necessary event
+metadata, severity, time and resolution. FR-PROC-13: Exclude passwords,
+secrets, ballot contents, choices and unnecessary device data.
+FR-PROC-14: Default retention 30 days subject to policy/law. FR-PROC-15:
+Provide false-positive review/appeal.
+
+3.11 Optional webcam FR-CAM-01: Off by default. FR-CAM-02: Requires
+explicit consent and college approval. FR-CAM-03: No audio/video
+recording or upload by default. FR-CAM-04: No facial
+recognition/biometric identification. FR-CAM-05: Prefer on-device
+processing; signals imperfect. FR-CAM-06: Camera denial/failure/face
+signals cannot automatically invalidate ballot. FR-CAM-07: Explain
+purpose and retention.
+
+3.12 Results FR-RES-01: Calculate from accepted ballots using trusted
+database logic. FR-RES-02: Reproducible and protected from unauthorised
+changes. FR-RES-03: Admin reviews totals before publication. FR-RES-04:
+Only active authorised admins publish. FR-RES-05: Public results after
+publication only. FR-RES-06: No individual ballot or voter identity
+disclosure. FR-RES-07: Aggregate participation only. FR-RES-08: Log
+publication and second approver where configured.
+
+3.13 Admin, audit and backups FR-ADMIN-01: Role-based least-privilege.
+FR-ADMIN-02: MFA, preferably TOTP, for protected admin functions.
+FR-ADMIN-03: Admin sections: dashboard, elections, nominations,
+students, admin registration requests, voting monitor, results, audit
+logs, profile and settings. FR-ADMIN-04: Only active authorised admins
+access privileged sections. FR-ADMIN-05: Aggregate
+participation/security alerts only. FR-ADMIN-06:
+Append-oriented/tamper-evident audit where feasible. FR-ADMIN-07: No
+passwords, secrets or ballot choices in logs. FR-ADMIN-08: Real
+access-controlled encrypted-where-supported backups and restore tests.
+FR-ADMIN-09: Sensitive actions confirmed and second-approved where
+configured. FR-ADMIN-10: Admins cannot retrieve student passwords or
+link students to ballots.
+
+4.  DATA REQUIREMENTS
+
+4.1 Proposed entities profiles; students; admin_registration_requests;
+controlled admin role/status; elections; positions; nominations;
+candidates without symbol; election_eligibility; voter_status;
+voting_sessions; anonymous ballots; aggregate results; audit_logs;
+proctoring_events; system_settings.
+
+4.2 Integrity Use primary/foreign/unique/check constraints, indexes and
+transactions. Enforce valid lifecycle, eligibility, nomination and
+duplicate vote rules.
+
+4.3 Admin approval integrity Only trusted DB operations may transition
+pending request to approved/rejected and grant admin role. Verify
+approver currently active/authorised, request pending, no self-approval,
+no replay; write audit atomically. Pending accounts remain least
+privilege.
+
+4.4 Ballot separation Ensure participation and anonymous ballots cannot
+be joined through identifiers, timestamps, sessions, sequences or logs.
+Document residual risks and independent review.
+
+5.  SECURITY REQUIREMENTS
+
+5.1 Auth and authorisation Use Supabase Auth. Disable public student
+self-registration. Admin registration accepts requests but never
+directly grants privileges. Require email verification and MFA for
+active admins. Enforce role/status server-side.
+
+5.2 Database RLS on every exposed table. Least privilege. SECURITY
+DEFINER functions use fixed safe search_path. Revoke default/public
+execution grants. Grant only necessary roles. No ordinary ballot reads.
+
+5.3 Application Protect XSS, injection, broken access, brute force,
+replay, session fixation and CSRF where applicable. Escape untrusted
+values; safe DOM methods; validate uploads; pin dependencies; no
+secrets/passwords in browser storage/logs.
+
+5.4 Secrets Only URL and public anon key in frontend.
+Service-role/SMTP/privileged secrets remain trusted-side and are rotated
+if exposed.
+
+5.5 Bootstrap First active admin is created through restricted
+documented process controlled by college/project owner. No public
+first-admin privilege escalation. Protect secrets and audit where
+feasible.
+
+6.  NON-FUNCTIONAL REQUIREMENTS
+
+6.1 Accessibility: responsive, labels, keyboard access, readable
+validation, contrast and mobile usability. 6.2 Performance: indexes,
+bounded queries, establish concurrent voter count and load test. 6.3
+Reliability: clear outage/retry, idempotent ballot retries, recovery
+plan and tested restore. 6.4 Maintainability: modular code, central API
+layer, documentation. 6.5 Privacy: minimise data, restrict
+rosters/documents, explain verification/proctoring/retention, no A/V
+recording by default.
+6.6 Deployment reliability: maintain repeatable GitHub-to-Vercel
+deployment, environment separation, HTTPS, deployment verification,
+rollback instructions and a documented production release process.
+
+7.  INTERFACE REQUIREMENTS
+
+7.1 Public: landing, elections, public results,
+About/help/privacy/contact. 7.2 Student: login, verification, dashboard,
+election details/eligibility, nomination/status, voting/review/success,
+restricted profile. 7.3 Admin: login/MFA, registration, pending status,
+dashboard, elections, nominations, students, registration requests,
+voting monitor, results, audit, profile/settings. 7.4 Admin registration
+UI: applicant form, pending confirmation, status, active-admin-only
+queue, approve/reject, rejection reason, verification status and
+history.
+
+8.  PROPOSED DATABASE FUNCTIONS
+
+start_voting; submit_ballot; cancel_voting; admin_reset_voter;
+activate_election; close_election; publish_results;
+get_election_statistics; get_live_results; log_proctoring_event;
+approve_admin_registration; reject_admin_registration.
+
+Each function validates caller, current role/status, parameters and
+permissions. Approval functions verify active approver, pending request,
+no self-approval, no replay and atomic audit.
+
+9.  DEVELOPMENT PHASES
+
+Phase 0: audit only, no edits. Phase 1: database planning including ER
+model, columns, relationships, constraints, indexes, RLS, student
+verification, admin approval/bootstrap and anonymous ballots; no
+migrations until approval. Phase 2: Supabase schema after approval.
+Phase 3: RLS/functions. Phase 4: student auth/provisioning/email
+verification/admin MFA. Phase 5: admin registration/approval/bootstrap.
+Phase 6: public pages. Phase 7: student portal/nominations. Phase 8:
+elections/voting. Phase 9: admin portal/registration queue. Phase 10:
+results/proctoring. Phase 11: security hardening. Phase 12:
+GitHub integration, Vercel deployment, Supabase Auth URL/redirect
+configuration, environment separation, testing and handover. Every
+phase lists files, complete code, tests/limitations and waits for
+approval.
+
+10. TESTING AND ACCEPTANCE
+
+10.1 Student auth: valid/invalid, email verify, expiry/reuse, resend
+limits, verified login, disabled/inactive, direct API denial. 10.2 Admin
+registration: validation, duplicate request, pending state, no
+privileges before approval, active-admin-only approval,
+student/pending/self-approval denial, disabled approver denial, replay
+prevention, rejection reason, notifications, audit, MFA, restricted
+bootstrap and session revocation. 10.3 Import/nomination: row
+validation, duplicates, file protection, eligibility, windows, document
+validation, decisions and history. 10.4 Voting: eligibility, election
+state/time, duplicate/concurrent/replay/tampered, expiry, confirmation,
+retry. 10.5 Anonymity: no identifiers, separate participation, no
+per-student choice history, no choices in logs, no ordinary admin ballot
+reads, correlation review. 10.6 Proctoring: voting-only, graduated
+response, false positives, no second vote, webcam off by default/no A/V
+recording by default. 10.7 Security/operations: RLS, XSS, injection,
+brute force, escalation, grants, uploads, session/CSRF, load, outage and
+restore. 10.8 Production: no real election until critical/high issues
+resolved/formally accepted, independent anonymity/security review,
+approval workflow tested, college approves, backups/recovery tested and
+proctoring/privacy accepted.
+
+11. OPEN COLLEGE DECISIONS
+
+Confirm Student ID format, student email domain, positions/eligibility,
+nomination policy/documents, self-nomination approval, public results
+audience, admin applicant eligibility/proof, first-admin bootstrap
+authority, proctoring/webcam, retention, hosting/subdomain, SMTP,
+credential distribution/reset, concurrent capacity and college
+privacy/election rules. Keep unconfirmed values configurable; do not
+invent.
+
+12. IMPLEMENTATION INSTRUCTIONS
+
+Begin Phase 0 only if not completed. If completed and approved, proceed
+to Phase 1 planning. Provide ER/relationship description,
+tables/columns/types/nullability, keys/constraints/indexes, RLS plan,
+student verification, admin approval/bootstrap,
+voting-session/participation model, anonymous ballot/correlation
+analysis, audit/results design and migration/rollback plan. Do not apply
+SQL migrations or modify frontend until owner reviews and explicitly
+approves. Never claim unhackable or perfectly anonymous.

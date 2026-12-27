@@ -1,0 +1,10 @@
+{
+  "name": "digital-vote-admin-scripts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Trusted local CLI scripts for first-admin bootstrap and bulk student provisioning (never expose to browser).",
+  "dependencies": {
+    "@supabase/supabase-js": "2.49.4"
+  }
+}
