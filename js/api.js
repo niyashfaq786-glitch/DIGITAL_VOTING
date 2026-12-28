@@ -758,7 +758,9 @@
     const activeSessions = (sessRows || []).filter(
       (s) => s.status === "active" && new Date(s.expires_at).getTime() > nowMs,
     ).length;
-    const suspendedSessions = (sessRows || []).filter((s) => s.status === "suspended").length;
+    const suspendedSessions = (sessRows || []).filter((s) =>
+      ["suspended", "SUSPENDED_PENDING_REVIEW", "ACCESS_SUSPENDED"].includes(s.status),
+    ).length;
     const openAlerts = (procRows || []).filter(
       (a) => a.review_status === "open" || a.review_status === "under_review",
     ).length;

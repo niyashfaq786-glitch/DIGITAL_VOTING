@@ -44,21 +44,23 @@
     const statusBadge = document.getElementById("proctorStatusBadge");
     const nextBtn = document.getElementById("votingNextBtn");
     const mode = global.state?.voting?.sessionMode || "BROWSER_ONLY";
+    const proctorOff = activePolicy && activePolicy.proctoring_enabled === false;
     const needsConsent =
-      activePolicy?.proctoring_enabled &&
+      !proctorOff &&
       activePolicy?.camera_required &&
       mode === "AWAITING_CONSENT";
 
     if (consentWrap) consentWrap.classList.toggle("hidden", !needsConsent);
     if (statusBadge) {
-      statusBadge.textContent =
-        mode === "PROCTORED_FULL"
-          ? "Proctored"
-          : mode === "ACCESSIBLE_FALLBACK"
-          ? "Accessible Fallback"
-          : needsConsent
-          ? "Consent Needed"
-          : "Browser Proctoring";
+      statusBadge.textContent = proctorOff
+        ? "Proctoring Off"
+        : mode === "CAMERA_MIC_ADVISORY" || mode === "PROCTORED_FULL"
+        ? "Camera Proctored"
+        : mode === "ACCESSIBLE_FALLBACK"
+        ? "Accessible Fallback"
+        : needsConsent
+        ? "Consent Needed"
+        : "Browser Proctoring";
     }
     if (needsConsent && nextBtn) {
       nextBtn.disabled = true;
@@ -135,14 +137,14 @@
         vid.style.display = "block";
       }
       await global.dvApi.updateProctoringSessionConsent(sessionId, {
-        session_mode: "PROCTORED_FULL",
+        session_mode: "CAMERA_MIC_ADVISORY",
         camera_consent_granted: true,
         mic_consent_granted: needAudio,
-        camera_state: "active",
-        mic_state: needAudio ? "active" : "off",
-        ai_model_status: "advisory",
+        camera_state: "GRANTED",
+        mic_state: needAudio ? "GRANTED" : "NOT_REQUESTED",
+        ai_model_status: "READY",
       });
-      if (global.state?.voting) global.state.voting.sessionMode = "PROCTORED_FULL";
+      if (global.state?.voting) global.state.voting.sessionMode = "CAMERA_MIC_ADVISORY";
       applySessionStatusUi(global.state?.voting?.sessionStatus || "active", null);
       global.showToast?.("Proctoring camera verified. You may vote now.", "success");
     } catch (err) {
@@ -162,8 +164,9 @@
         session_mode: "ACCESSIBLE_FALLBACK",
         camera_consent_granted: false,
         mic_consent_granted: false,
-        camera_state: "accessible_fallback",
-        mic_state: "accessible_fallback",
+        camera_state: "NOT_REQUESTED",
+        mic_state: "NOT_REQUESTED",
+        ai_model_status: "DISABLED",
       });
       if (global.state?.voting) global.state.voting.sessionMode = "ACCESSIBLE_FALLBACK";
       applySessionStatusUi(global.state?.voting?.sessionStatus || "active", null);
