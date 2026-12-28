@@ -262,13 +262,11 @@
     }
 
     .glass {
-      background: var(--card);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: rgba(255, 255, 255, 0.94);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       box-shadow: var(--shadow);
-      transition: all var(--transition)
+      transition: box-shadow var(--transition), border-color var(--transition)
     }
 
     @media (hover:hover) {
@@ -284,7 +282,7 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       box-shadow: var(--shadow);
-      transition: all var(--transition)
+      transition: box-shadow var(--transition), border-color var(--transition)
     }
 
     .btn {
@@ -296,7 +294,7 @@
       font-size: 0.875rem;
       font-weight: 600;
       border-radius: var(--radius);
-      transition: all var(--transition);
+      transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition);
       white-space: nowrap;
       line-height: 1.4
     }
@@ -480,11 +478,9 @@
       right: 0;
       height: var(--navbar-h);
       z-index: 1000;
-      background: var(--card);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
+      background: rgba(255, 255, 255, 0.96);
       border-bottom: 1px solid var(--border);
-      transition: all var(--transition)
+      transition: box-shadow var(--transition)
     }
 
     .navbar.scrolled {
@@ -658,16 +654,14 @@
 
     .float-card {
       position: absolute;
-      background: var(--card);
-      backdrop-filter: blur(12px);
+      background: rgba(255, 255, 255, 0.95);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
       padding: 1rem 1.25rem;
       display: flex;
       align-items: center;
       gap: 0.75rem;
-      box-shadow: var(--shadow-lg);
-      animation: float 6s ease-in-out infinite
+      box-shadow: var(--shadow-lg)
     }
 
     .float-card .fc-icon {
@@ -2480,11 +2474,10 @@
       align-items: center;
       justify-content: space-between;
       padding: 0 1.5rem;
-      background: var(--card);
+      background: rgba(255, 255, 255, 0.96);
       position: sticky;
       top: 0;
-      z-index: 50;
-      backdrop-filter: blur(12px)
+      z-index: 50
     }
 
     .admin-topbar-left {
@@ -2661,13 +2654,12 @@
     .modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.5);
+      background: rgba(11, 31, 58, 0.45);
       z-index: 2000;
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 1rem;
-      backdrop-filter: blur(4px)
+      padding: 1rem
     }
 
     .modal-overlay.open {
@@ -2979,10 +2971,8 @@
     }
 
     .alp-card {
-      background: rgba(255, 255, 255, 0.04);
-      backdrop-filter: blur(24px);
-      -webkit-backdrop-filter: blur(24px);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: var(--radius-xl);
       padding: 2.5rem;
       box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3)
@@ -3162,9 +3152,7 @@
     }
 
     .mlogin-card {
-      background: rgba(15, 18, 28, 0.55);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      background: rgba(15, 18, 28, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 14px;
       padding: 2.5rem 2.25rem;
@@ -5754,9 +5742,20 @@
         <div class="voting-steps" id="votingSteps"></div>
       </div>
       <div class="glass-solid" id="proctorBanner" role="status" aria-live="polite"
-        style="padding:0.75rem 1rem;margin-bottom:1rem;font-size:0.8125rem"><span id="proctorMsg"></span> <button
-          class="btn btn-outline btn-sm hidden" id="proctorBtn" onclick="proctorRevalidate()"
-          style="margin-left:0.5rem">Revalidate</button></div>
+        style="padding:0.75rem 1rem;margin-bottom:1rem;font-size:0.8125rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:0.5rem;flex:1;min-width:220px">
+          <span class="badge badge-info" id="proctorStatusBadge">Browser Proctoring</span>
+          <span id="proctorMsg"></span>
+          <button class="btn btn-outline btn-sm hidden" id="proctorBtn" onclick="proctorRevalidate()" style="margin-left:0.5rem">Revalidate</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+          <video id="proctorCamPreview" autoplay playsinline muted style="display:none;width:72px;height:44px;border-radius:6px;object-fit:cover;border:1px solid var(--border)"></video>
+          <div id="proctorConsentWrap" class="hidden" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" onclick="acceptProctoringConsent()">Enable Camera &amp; Continue</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="chooseAccessibleFallback()">Accessible Fallback</button>
+          </div>
+        </div>
+      </div>
       <div id="votingContent"></div>
     </div>
     <div class="voting-bottom" id="votingBottom">
@@ -5843,15 +5842,11 @@
             onchange="handleProfilePhotoUpload(event)">
         </div>
         <h2 id="profileFullName" style="margin-bottom:0.25rem">Student</h2>
-        <p class="text-muted text-sm" id="profileSubtitle" style="margin-bottom:1.5rem">Verified Student</p>
+        <p class="text-muted text-sm" id="profileSubtitle" style="margin-bottom:1.5rem">Active Student</p>
         <div style="text-align:left;display:flex;flex-direction:column;gap:0.75rem">
           <div
             style="display:flex;justify-content:space-between;padding:0.625rem 0;border-bottom:1px solid var(--border);font-size:0.875rem">
             <span class="text-muted">Student ID</span><span class="font-medium" id="profileStudentId">—</span>
-          </div>
-          <div
-            style="display:flex;justify-content:space-between;padding:0.625rem 0;border-bottom:1px solid var(--border);font-size:0.875rem">
-            <span class="text-muted">Registered Email</span><span class="font-medium" id="profileEmail">—</span>
           </div>
           <div
             style="display:flex;justify-content:space-between;padding:0.625rem 0;border-bottom:1px solid var(--border);font-size:0.875rem">
@@ -5874,9 +5869,7 @@
         </div>
       </div>
       <div class="glass-solid" style="padding:1rem;margin-bottom:1.25rem;font-size:0.8125rem"><i data-lucide="lock"
-          style="width:14px;height:14px;display:inline;vertical-align:-2px"></i> Your Student ID, password and
-        registered email cannot be changed here. Only an administrator can correct them or start a controlled password
-        reset.</div>
+          style="width:14px;height:14px;display:inline;vertical-align:-2px"></i> Your Student ID and password cannot be changed here. Only an administrator can update your details or reset your password.</div>
       <h3 style="margin-bottom:1rem">My Participation</h3>
       <div id="profileVoteHistory"></div>
     </div>
@@ -5949,7 +5942,7 @@
                 <rect x="2.5" y="4.5" width="19" height="15" rx="3" />
                 <path d="M5 8.5l7 5 7-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"
                   stroke-linejoin="round" />
-              </svg><input type="email" id="regEmail" placeholder="Official email" autocomplete="email" required><label for="regEmail">Official email</label></div>
+              </svg><input type="email" id="regEmail" placeholder="Gmail address (admin@gmail.com)" autocomplete="email" required><label for="regEmail">Gmail address (verification sent here)</label></div>
             <div class="mlogin-field"><svg class="mlogin-ficon" viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="3" y="5" width="18" height="14" rx="2" />
                 <path d="M7 10h6M7 14h4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" />
@@ -6142,7 +6135,7 @@
           <div class="admin-panel" id="admin-panel-elections">
             <div class="admin-toolbar">
               <div class="admin-search"><input type="text" placeholder="Search elections..." id="electionSearch"
-                  oninput="renderAdminElectionsTable()" style="flex:1"><button class="btn btn-outline"><i
+                  oninput="renderAdminElectionsTable(false)" style="flex:1"><button class="btn btn-outline"><i
                     data-lucide="search" style="width:16px;height:16px"></i></button></div>
               <button class="btn btn-primary btn-sm" onclick="openCreateElectionModal()"><i data-lucide="plus"
                   style="width:16px;height:16px"></i> Create Election</button>
@@ -6192,11 +6185,11 @@
             </div>
             <div class="filter-bar">
               <input type="text" placeholder="Search by student, ID or position..." id="nomSearch"
-                oninput="renderNominations()" style="flex:1;min-width:200px" aria-label="Search nominations">
-              <select id="nomElection" onchange="renderNominations()" aria-label="Filter by nomination">
+                oninput="renderNominations(false)" style="flex:1;min-width:200px" aria-label="Search nominations">
+              <select id="nomElection" onchange="renderNominations(false)" aria-label="Filter by nomination">
                 <option value="">All Elections</option>
               </select>
-              <select id="nomStatus" onchange="renderNominations()" aria-label="Filter by status">
+              <select id="nomStatus" onchange="renderNominations(false)" aria-label="Filter by status">
                 <option value="">All Status</option>
                 <option value="pending">Pending</option>
                 <option value="approved">Approved</option>
@@ -6244,15 +6237,19 @@
             <div class="filter-bar">
               <input type="text" placeholder="Search by name or ID..." id="studentSearch"
                 oninput="renderAdminStudentsTable()" style="flex:1;min-width:200px" aria-label="Search students">
-              <select id="filterDept" onchange="renderAdminStudentsTable()" aria-label="Department">
+              <select id="filterDept" onchange="renderAdminStudentsTable(false)" aria-label="Department">
                 <option value="">All Departments</option>
                 <option>Computer Science and Technology</option>
                 <option>Electronics Engineering</option>
                 <option>Mechanical Engineering</option>
                 <option>Civil Engineering</option>
                 <option>Electrical and Electronics Engineering</option>
+                <option>Information Technology</option>
+                <option>Instrumentation Engineering</option>
+                <option>Computer Hardware Engineering</option>
+                <option>Automobile Engineering</option>
               </select>
-              <select id="filterYear" onchange="renderAdminStudentsTable()" aria-label="Year">
+              <select id="filterYear" onchange="renderAdminStudentsTable(false)" aria-label="Year">
                 <option value="">All Years</option>
                 <option>1st</option>
                 <option>2nd</option>
@@ -6261,14 +6258,12 @@
                 <option>5th</option>
                 <option>6th</option>
               </select>
-              <select id="filterAcct" onchange="renderAdminStudentsTable()" aria-label="Account status">
+              <select id="filterAcct" onchange="renderAdminStudentsTable(false)" aria-label="Account status">
                 <option value="">All Accounts</option>
-                <option value="pending">Pending Verification</option>
-                <option value="verified">Verified</option>
+                <option value="active">Active</option>
                 <option value="disabled">Disabled</option>
-                <option value="expired">Link Expired</option>
               </select>
-              <select id="filterVoted" onchange="renderAdminStudentsTable()" aria-label="Participation">
+              <select id="filterVoted" onchange="renderAdminStudentsTable(false)" aria-label="Participation">
                 <option value="">All Participation</option>
                 <option value="voted">Voted</option>
                 <option value="not-voted">Not Voted</option>
@@ -6290,11 +6285,9 @@
                   <tr>
                     <th>Student ID</th>
                     <th>Name</th>
-                    <th>Registered Email</th>
                     <th>Department</th>
                     <th>Year</th>
                     <th>Account</th>
-                    <th>Verified On</th>
                     <th>Voted</th>
                     <th>Actions</th>
                   </tr>
@@ -6367,7 +6360,29 @@
           <div class="admin-panel" id="admin-panel-proctoring">
             <div class="glass-solid" style="padding:1rem;margin-bottom:1rem;font-size:0.8125rem">Monitoring runs only
               during active voting. Browser signals are indicators, not proof. Events never include ballot choices.
-              Default retention: 30 days (subject to college policy). Webcam monitoring is off.</div>
+              Default retention: 30 days (subject to college policy). Camera/mic require explicit student consent only when enabled in an election policy below.</div>
+            <form class="glass-solid" style="padding:1rem;margin-bottom:1rem" onsubmit="saveAdminProctoringPolicy(event)">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem">
+                <div style="display:flex;align-items:center;gap:0.625rem;flex-wrap:wrap">
+                  <strong style="font-size:0.875rem">Election Proctoring Policy:</strong>
+                  <select id="procPolicyElection" onchange="loadAdminProctoringPolicy(this.value)" style="min-width:220px" aria-label="Select election proctoring policy"></select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="save" style="width:14px;height:14px"></i> Save Policy</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.625rem;font-size:0.8125rem">
+                <label class="form-check"><input type="checkbox" id="procEnabled" checked> Enable Proctoring</label>
+                <label class="form-check"><input type="checkbox" id="procCamReq"> Require Camera Consent</label>
+                <label class="form-check"><input type="checkbox" id="procMicReq"> Require Mic Consent</label>
+                <label class="form-check"><input type="checkbox" id="procBrowserMon" checked> Tab / Focus Monitoring</label>
+                <label class="form-check"><input type="checkbox" id="procFsMon" checked> Fullscreen Monitoring</label>
+                <label class="form-check"><input type="checkbox" id="procNoiseMon" checked> Noise Advisory</label>
+              </div>
+              <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:0.75rem;font-size:0.8125rem">
+                <label>Warn Pause Threshold <input type="number" id="procTabMed" min="1" max="20" value="2" style="width:68px;margin-left:0.35rem"></label>
+                <label>Suspend Review Threshold <input type="number" id="procTabHigh" min="2" max="50" value="5" style="width:68px;margin-left:0.35rem"></label>
+                <label>Retention (days) <input type="number" id="procRetentionDays" min="1" max="30" value="7" style="width:68px;margin-left:0.35rem"></label>
+              </div>
+            </form>
             <div class="admin-table-wrap">
               <table class="admin-table">
                 <thead>
@@ -6714,13 +6729,7 @@
           <div class="form-group"><label>End Date &amp; Time <span class="text-xs text-muted">(default 04:00 PM)</span></label><input type="datetime-local" id="elEnd">
           </div>
         </div>
-        <p class="text-sm text-muted" style="margin-top:-0.75rem;margin-bottom:1.25rem">College voting defaults to 9:00 AM – 4:00 PM, and administrators can create, start, or close elections at any time.</p>
-        <div class="form-row">
-          <div class="form-group"><label>Nomination Open (optional)</label><input type="datetime-local" id="elNomStart">
-          </div>
-          <div class="form-group"><label>Nomination Close (optional)</label><input type="datetime-local" id="elNomEnd">
-          </div>
-        </div>
+        <p class="text-sm text-muted" style="margin-top:-0.75rem;margin-bottom:1.25rem">College voting defaults to 9:00 AM – 4:00 PM, and administrators can create, start, or close elections at any time. Nominations are managed separately in the Nominations tab.</p>
         <div class="form-group">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.5rem">
             <label style="margin:0">Positions *</label>
@@ -6743,16 +6752,6 @@
             <label class="form-check"><input type="checkbox" class="el-pos-cb" value="PUC"
                 onchange="syncElectionSelectAll()"> PUC</label>
           </div>
-        </div>
-        <div class="form-group">
-          <label style="margin-bottom:0.35rem">Eligible Departments <span class="text-xs text-muted">(leave unchecked for
-              all departments)</span></label>
-          <div id="elDeptsBox" class="position-options-grid"></div>
-        </div>
-        <div class="form-group">
-          <label style="margin-bottom:0.35rem">Eligible Academic Years <span class="text-xs text-muted">(leave unchecked
-              for all years)</span></label>
-          <div id="elYearsBox" class="position-options-grid"></div>
         </div>
         <div class="modal-actions" style="margin-top:1.5rem"><button type="button" class="btn btn-outline"
             onclick="closeModal('modalCreateElection')">Cancel</button><button type="submit" class="btn btn-primary"><i
@@ -7023,7 +7022,8 @@
       $$('.tabbar a[data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === TAB_FOR_PAGE[page]));
       setAdminDrawer(false);
       window.scrollTo(0, 0);
-      setTimeout(() => lucide.createIcons(), 50);
+      if (window.dvUi && typeof window.dvUi.refreshIcons === 'function') window.dvUi.refreshIcons(t || document.body);
+      else setTimeout(() => lucide.createIcons(), 50);
       if (page === 'landing') initLanding();
       if (page === 'elections') { if (typeof renderElectionsPage === 'function') renderElectionsPage(); else renderElectionCards($('#allElections'), elections); }
       if (page === 'results-public') renderPublicResults();
@@ -7054,13 +7054,15 @@
       const shortTitles = { approvals: 'Approvals', dashboard: 'Dashboard', elections: 'Elections', nominations: 'Nominations', proctoring: 'Security Alerts', students: 'Students', monitor: 'Voting Monitor', 'results-admin': 'Results', audit: 'Audit Logs', 'admin-profile': 'My Profile', settings: 'Settings' };
       $('#adminPageTitle').textContent = (window.innerWidth <= 900 ? shortTitles : titles)[page] || page;
       setAdminDrawer(false);
-      setTimeout(() => lucide.createIcons(), 50);
+      document.body.classList.toggle('nom-tab', page === 'nominations');
+      if (window.dvUi && typeof window.dvUi.refreshIcons === 'function') window.dvUi.refreshIcons(t || document.body);
+      else setTimeout(() => lucide.createIcons(), 50);
       if (page === 'dashboard') { renderAdminDashboard() }
-      if (page === 'elections') renderAdminElectionsTable();
-      if (page === 'nominations') renderNominations();
+      if (page === 'elections') renderAdminElectionsTable(true);
+      if (page === 'nominations') renderNominations(true);
       if (page === 'proctoring') renderSecurityAlerts();
       if (page === 'monitor') renderMonitor();
-      if (page === 'students') renderAdminStudentsTable();
+      if (page === 'students') renderAdminStudentsTable(true);
       if (page === 'audit') renderAuditLogs();
       if (page === 'approvals') renderApprovals();
       if (page === 'results-admin') renderAdminResultsTable();
@@ -7378,17 +7380,18 @@
     /* ===== TOASTS ===== */
     function showToast(msg, type) { const icons = { success: 'check-circle', error: 'alert-circle', info: 'info' }; const c = $('#toastContainer'); const t = document.createElement('div'); t.className = `toast toast-${type || 'info'}`; t.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="toast-icon"></i><span>${msg}</span>`; c.appendChild(t); lucide.createIcons({ nodes: [t] }); setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t) }, 4200) }
 
-    /* ===== NAVBAR SCROLL ===== */
+    /* ===== NAVBAR SCROLL (throttled via requestAnimationFrame) ===== */
+    let scrollRaf = 0;
     function updateScrollUi() {
+      scrollRaf = 0;
       const n = $('#navbar'); if (n) n.classList.toggle('scrolled', window.scrollY > 10);
-      const panel = $('#admin-panel-nominations');
-      document.body.classList.toggle('nom-tab', !!panel && panel.getClientRects().length > 0);
       const max = document.documentElement.scrollHeight - innerHeight;
       $('#scrollBar').style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
       $('#toTop').classList.toggle('show', scrollY > 500);
     }
-    window.addEventListener('scroll', updateScrollUi, { passive: true });
-    document.addEventListener('click', () => setTimeout(updateScrollUi));
+    window.addEventListener('scroll', () => {
+      if (!scrollRaf) scrollRaf = requestAnimationFrame(updateScrollUi);
+    }, { passive: true });
 
     /* ===== RESPONSIVE ===== */
     window.addEventListener('resize', () => { if (window.innerWidth > 900) setAdminDrawer(false) });
@@ -7666,8 +7669,6 @@
       setText('proctorMsg', 'Session flagged for administrator review. Please contact the election officer.'); b.classList.add('hidden'); n.disabled = true
     }
     function proctorRevalidate() { pEvents = 1; setText('proctorMsg', PMSG0); $('#proctorBtn').classList.add('hidden'); $('#votingNextBtn').disabled = false }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) proctorSignal('Tab switched') });
-    window.addEventListener('offline', () => proctorSignal('Connection lost'));
 
     function runBackup() { showToast('Backups are not configured yet. Nothing was created.', 'info') }
     function initAdminCharts() { /* demo charts removed: dashboard shows aggregate counts only */ }
@@ -7675,8 +7676,15 @@
 
     /* ===== INIT ===== */
     document.addEventListener('DOMContentLoaded', () => {
-      document.body.classList.add('show-tabbar'); lucide.createIcons(); initLanding(); renderAdminTables();
-      setInterval(() => { const el = $('#monitorTime'); if (el) el.textContent = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }, 1000);
+      document.body.classList.add('show-tabbar');
+      if (window.dvUi && typeof window.dvUi.refreshIcons === 'function') window.dvUi.refreshIcons();
+      else lucide.createIcons();
+      initLanding();
+      setInterval(() => {
+        if (state.currentPage !== 'admin' || state.adminPage !== 'monitor') return;
+        const el = $('#monitorTime');
+        if (el) el.textContent = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }, 1000);
     });
 
   </script>

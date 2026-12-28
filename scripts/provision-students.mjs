@@ -1,14 +1,15 @@
 /**
- * Trusted Local Student Provisioning CLI Script (FR-STU-02..FR-STU-08)
+ * Trusted Local Student Provisioning CLI Script (5-column roster, zero email sends)
  *
- * Reads a validated CSV roster file (Student ID,Password,Full Name,Email,Department,Programme,Year)
+ * Reads a validated CSV roster file (Student ID,Password,Full Name,Department,Year)
  * using SUPABASE_SERVICE_ROLE_KEY locally. Never stores or prints passwords.
  *
  * Usage:
- *   node scripts/provision-students.mjs --file path/to/students.csv [--redirect https://your-site.vercel.app/]
+ *   node scripts/provision-students.mjs --file path/to/students.csv
  */
 
 import fs from "node:fs";
+import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 function parseArgs(argv) {
@@ -59,13 +60,17 @@ function parseCsv(text) {
   });
 }
 
+function makeInternalAuthEmail(studentId) {
+  const slug = studentId.toLowerCase().replace(/[^a-z0-9._-]/g, "_") || "stu";
+  const uniq = crypto.randomUUID().slice(0, 8);
+  return `stu_${slug}_${uniq}@students.digitalvote.internal`;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const filePath = args.file;
-  const redirectTo = args.redirect;
   const supabaseUrl = (process.env.SUPABASE_URL || "").trim();
   const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  const anonKey = (process.env.SUPABASE_ANON_KEY || "").trim();
 
   if (!supabaseUrl || !serviceKey || !filePath) {
     console.error("Usage: SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/provision-students.mjs --file <csv>");
@@ -89,19 +94,16 @@ async function main() {
   let created = 0;
   let failed = 0;
   const seenIds = new Set();
-  const seenEmails = new Set();
 
   for (const r of rows) {
     const studentId = String(r["Student ID"] || "").trim();
     const password = String(r["Password"] || "").trim();
     const fullName = String(r["Full Name"] || "").trim();
-    const email = String(r["Email"] || "").trim().toLowerCase();
     const department = String(r["Department"] || "").trim();
-    const programme = String(r["Programme"] || "").trim() || null;
     const academicYear = String(r["Year"] || "").trim();
 
-    if (!studentId || !fullName || !department || !academicYear || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-      console.log(`Row ${r._row} (${studentId || "—"}): FAILED (missing or invalid fields)`);
+    if (!studentId || !fullName || !department || !academicYear) {
+      console.log(`Row ${r._row} (${studentId || "—"}): FAILED (missing required fields)`);
       failed++;
       continue;
     }
@@ -110,18 +112,17 @@ async function main() {
       failed++;
       continue;
     }
-    if (seenIds.has(studentId) || seenEmails.has(email)) {
-      console.log(`Row ${r._row} (${studentId}): FAILED (duplicate in file)`);
+    if (seenIds.has(studentId.toLowerCase())) {
+      console.log(`Row ${r._row} (${studentId}): FAILED (duplicate Student ID in file)`);
       failed++;
       continue;
     }
-    seenIds.add(studentId);
-    seenEmails.add(email);
+    seenIds.add(studentId.toLowerCase());
 
     const { data: userRes, error: authErr } = await admin.auth.admin.createUser({
-      email,
+      email: makeInternalAuthEmail(studentId),
       password,
-      email_confirm: false,
+      email_confirm: true,
       app_metadata: { account_type: "student" },
       user_metadata: { full_name: fullName },
     });
@@ -133,11 +134,13 @@ async function main() {
     }
 
     const uid = userRes.user.id;
+    const nowIso = new Date().toISOString();
+
     const { error: profErr } = await admin.from("profiles").insert({
       id: uid,
       full_name: fullName,
       role: "student",
-      account_status: "pending_verification",
+      account_status: "active",
       department,
     });
 
@@ -146,10 +149,10 @@ async function main() {
       : await admin.from("students").insert({
           user_id: uid,
           student_id: studentId,
-          registered_email: email,
+          registered_email: null,
           department,
-          programme,
           academic_year: academicYear,
+          email_verified_at: nowIso,
         });
 
     if (profErr || stuErr) {
@@ -159,26 +162,14 @@ async function main() {
       continue;
     }
 
-    if (anonKey) {
-      await fetch(`${supabaseUrl}/auth/v1/resend`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: anonKey },
-        body: JSON.stringify({
-          type: "signup",
-          email,
-          ...(redirectTo ? { options: { email_redirect_to: redirectTo } } : {}),
-        }),
-      }).catch(() => {});
-    }
-
     created++;
-    console.log(`Row ${r._row} (${studentId}): CREATED (pending email verification)`);
+    console.log(`Row ${r._row} (${studentId}): CREATED (active, no email sent)`);
   }
 
   await admin.rpc("dv_service_audit_log", {
     p_actor_user_id: null,
     p_actor_role: "system",
-    p_action: "CLI student batch import",
+    p_action: "CLI student batch import (no email)",
     p_module: "Students",
     p_outcome: "success",
     p_metadata: { total: rows.length, created, failed },

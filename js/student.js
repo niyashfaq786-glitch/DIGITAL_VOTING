@@ -28,9 +28,18 @@
     global.nominations = data.myNominations || [];
   }
 
-  global.loadStudentPortalContext = async function loadStudentPortalContext() {
+  let lastPortalLoadedAt = 0;
+
+  global.loadStudentPortalContext = async function loadStudentPortalContext(forceRefresh) {
+    if (!forceRefresh && global.dvStudentContext && Date.now() - lastPortalLoadedAt < 5000) {
+      return global.dvStudentContext;
+    }
     const data = await global.dvApi.fetchStudentPortalData();
     applyStudentPortalData(data);
+    lastPortalLoadedAt = Date.now();
+    if (global.dvAuthState && data.profile) {
+      global.dvAuthState.profile = data.profile;
+    }
 
     if (data.profile?.avatar_url) {
       const signed = await global.dvApi.getSignedAvatarUrl(data.profile.avatar_url).catch(() => null);
@@ -85,8 +94,11 @@
       });
       if (sessErr) throw sessErr;
 
-      await global.dvAuth.refreshSessionAndProfile();
-      await global.loadStudentPortalContext();
+      if (global.dvAuthState) {
+        global.dvAuthState.session = res.session;
+        global.dvAuthState.user = res.session.user || null;
+      }
+      await global.loadStudentPortalContext(true);
       global.navigateTo("dashboard");
       global.showToast?.(`Welcome back, ${global.dvStudentContext?.profile?.full_name || studentId}!`, "success");
     } catch (err) {
@@ -255,7 +267,7 @@
 
     global.renderDashNominations?.();
     global.renderVoteHistory(document.getElementById("voteHistory"));
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(document.getElementById("page-dashboard"));
   };
 
   global.renderProfile = async function renderProfile() {
@@ -275,12 +287,11 @@
     global.dvUi.setText("profileFullName", p.full_name || "Student");
     global.dvUi.setText(
       "profileSubtitle",
-      [s.department, s.academic_year ? `${s.academic_year} Year` : ""].filter(Boolean).join(" • ") || "Verified Student",
+      [s.department, s.academic_year ? `${s.academic_year} Year` : ""].filter(Boolean).join(" • ") || "Active Student",
     );
     global.dvUi.setText("profileStudentId", s.student_id || "—");
-    global.dvUi.setText("profileEmail", s.registered_email || "—");
     global.dvUi.setText("profileDept", s.department || "—");
-    global.dvUi.setText("profileProgramme", s.programme || "—");
+    global.dvUi.setText("profileProgramme", s.programme || "Diploma");
     global.dvUi.setText("profileYear", s.academic_year || "—");
     global.dvUi.setText("profileBatch", s.batch || "—");
 
@@ -288,30 +299,35 @@
     if (statusBadge) {
       const active = p.account_status === "active";
       statusBadge.className = `badge ${active ? "badge-success" : "badge-warning"}`;
-      statusBadge.textContent = active ? "Active & Verified" : String(p.account_status || "Pending");
+      statusBadge.textContent = active ? "Active" : String(p.account_status || "Pending");
     }
 
     const img = document.getElementById("profilePhotoImg");
     if (img) img.src = global.state.profilePhoto || global.dvUi.initialsAvatarDataUrl(p.full_name || "S");
 
     global.renderVoteHistory(document.getElementById("profileVoteHistory"));
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(document.getElementById("page-profile"));
   };
 
   global.handleProfilePhotoUpload = async function handleProfilePhotoUpload(ev) {
     const file = ev.target.files && ev.target.files[0];
     ev.target.value = "";
     if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 1048576) {
-      global.showToast?.("Choose a PNG, JPG, or WEBP image up to 1 MB.", "error");
+    if (!String(file.type || "").startsWith("image/")) {
+      global.showToast?.("Select a valid image file (PNG, JPG, WEBP, GIF).", "error");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      global.showToast?.("Profile image must be under 10 MB.", "error");
       return;
     }
     try {
-      const { signedUrl } = await global.dvApi.uploadOwnAvatar(file);
-      if (signedUrl) {
-        global.state.profilePhoto = signedUrl;
+      const { path, signedUrl } = await global.dvApi.uploadOwnAvatar(file);
+      const url = signedUrl || (path ? await global.dvApi.getSignedAvatarUrl(path) : null);
+      if (url) {
+        global.state.profilePhoto = url;
         const img = document.getElementById("profilePhotoImg");
-        if (img) img.src = signedUrl;
+        if (img) img.src = url;
         global.updateNavbarForLogin();
       }
       global.showToast?.("Profile photo updated.", "success");

@@ -100,7 +100,11 @@
     const confirm = String(document.getElementById("regConfirm")?.value || "");
 
     if (!name || !email) {
-      global.showToast?.("Fill in your full name and official email.", "error");
+      global.showToast?.("Fill in your full name and Gmail address.", "error");
+      return;
+    }
+    if (!email.endsWith("@gmail.com")) {
+      global.showToast?.("Administrator verification requires a valid @gmail.com address.", "error");
       return;
     }
     const minLen = global.DV_CONFIG?.MIN_ADMIN_PASSWORD_LENGTH || 10;

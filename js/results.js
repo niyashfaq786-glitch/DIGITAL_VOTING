@@ -20,7 +20,7 @@
           <h3 style="margin-bottom:0.5rem">Results Not Yet Published</h3>
           <p class="text-muted" style="max-width:440px;margin:0 auto">The Election Administration has not published official results yet. Aggregate outcomes appear here only after authorised publication.</p>
         </div>`;
-        setTimeout(() => global.lucide?.createIcons(), 50);
+        global.dvUi.refreshIcons(container);
         return;
       }
 
@@ -88,14 +88,12 @@
         .join("");
 
       container.innerHTML = html;
-      setTimeout(() => {
-        global.lucide?.createIcons();
-        document.querySelectorAll(".rc-bar-fill").forEach((bar) => {
-          setTimeout(() => {
-            bar.style.width = bar.dataset.width || "0%";
-          }, 150);
+      global.dvUi.refreshIcons(container);
+      container.querySelectorAll(".rc-bar-fill").forEach((bar) => {
+        requestAnimationFrame(() => {
+          bar.style.width = bar.dataset.width || "0%";
         });
-      }, 50);
+      });
     } catch (err) {
       container.innerHTML = `<div class="glass-solid" style="padding:2rem;text-align:center"><p class="text-muted">${esc(
         err?.message || "Could not load published results.",

@@ -196,32 +196,37 @@
 
   /* ===== ADMIN NOMINATION MANAGEMENT ===== */
 
-  global.renderNominations = async function renderNominations() {
+  let adminNomsLoadedOnce = false;
+
+  global.renderNominations = async function renderNominations(forceReload) {
     const tbody = document.getElementById("nomTable");
     if (!tbody) return;
     if (!global.state?.isAdmin) return;
 
     const esc = global.dvUi.esc;
-    try {
-      const data = await global.dvApi.fetchAdminNominationsData();
-      adminPools = data.pools || [];
-      adminNominations = data.nominations || [];
-    } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="5" class="text-muted" style="text-align:center;padding:2rem">${esc(err?.message || "Failed to load nominations.")}</td></tr>`;
-      return;
-    }
+    if (!adminNomsLoadedOnce || forceReload === true) {
+      try {
+        const data = await global.dvApi.fetchAdminNominationsData();
+        adminPools = data.pools || [];
+        adminNominations = data.nominations || [];
+        adminNomsLoadedOnce = true;
 
-    const sel = document.getElementById("nomElection");
-    const curSel = sel?.value || "";
-    if (sel) {
-      sel.innerHTML =
-        '<option value="">All Elections</option>' +
-        adminPools.map((e) => `<option value="${Number(e.id)}">${esc(e.title)}</option>`).join("");
-      sel.value = curSel;
+        const sel = document.getElementById("nomElection");
+        const curSel = sel?.value || "";
+        if (sel) {
+          sel.innerHTML =
+            '<option value="">All Elections</option>' +
+            adminPools.map((e) => `<option value="${Number(e.id)}">${esc(e.title)}</option>`).join("");
+          sel.value = curSel;
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-muted" style="text-align:center;padding:2rem">${esc(err?.message || "Failed to load nominations.")}</td></tr>`;
+        return;
+      }
     }
 
     const q = String(document.getElementById("nomSearch")?.value || "").toLowerCase();
-    const fe = sel?.value || "";
+    const fe = document.getElementById("nomElection")?.value || "";
     const fs = document.getElementById("nomStatus")?.value || "";
 
     const counts = { pending: 0, approved: 0, rejected: 0, correction_required: 0 };
@@ -261,7 +266,7 @@
       )
       .join("");
 
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(tbody);
   };
 
   global.openCreateNominationModal = async function openCreateNominationModal() {

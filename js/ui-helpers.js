@@ -96,6 +96,32 @@
     }, 4200);
   }
 
+  let iconRaf = 0;
+  function refreshIcons(rootEl) {
+    if (!global.lucide || typeof global.lucide.createIcons !== "function") return;
+    if (rootEl && rootEl instanceof Element) {
+      if (rootEl.querySelector("i[data-lucide]")) {
+        global.lucide.createIcons({ nodes: [rootEl] });
+      }
+      return;
+    }
+    if (iconRaf) return;
+    iconRaf = global.requestAnimationFrame(() => {
+      iconRaf = 0;
+      if (document.querySelector("i[data-lucide]")) {
+        global.lucide.createIcons();
+      }
+    });
+  }
+
+  function debounce(fn, waitMs) {
+    let timer = 0;
+    return function debounced(...args) {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn.apply(this, args), waitMs || 150);
+    };
+  }
+
   global.esc = escHtml;
   global.setText = setTextSafe;
   global.formatDateTime = formatDateTimeSafe;
@@ -110,5 +136,7 @@
     initialsAvatarDataUrl,
     resolveCandidatePhotoUrl,
     showToast: showToastSafe,
+    refreshIcons,
+    debounce,
   };
 })(window);

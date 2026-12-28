@@ -266,26 +266,64 @@
     };
   }
 
+  async function compressAvatarFile(file) {
+    if (!file || typeof document === "undefined") return { blob: file, ext: "jpg", contentType: file?.type || "image/jpeg", previewUrl: null };
+    try {
+      const bitmapUrl = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error("Could not decode image."));
+          el.src = bitmapUrl;
+        });
+        const maxDim = 512;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim));
+        const w = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return { blob: file, ext: "jpg", contentType: file.type || "image/jpeg", previewUrl: null };
+        ctx.drawImage(img, 0, 0, w, h);
+        const previewUrl = canvas.toDataURL("image/jpeg", 0.85);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+        if (!blob) return { blob: file, ext: "jpg", contentType: file.type || "image/jpeg", previewUrl };
+        return { blob, ext: "jpg", contentType: "image/jpeg", previewUrl };
+      } finally {
+        URL.revokeObjectURL(bitmapUrl);
+      }
+    } catch {
+      const rawExt = String(file.name || "avatar.png").split(".").pop()?.toLowerCase() || "png";
+      const safeExt = ["jpg", "jpeg", "png", "webp", "gif"].includes(rawExt) ? rawExt : "png";
+      return { blob: file, ext: safeExt, contentType: file.type || "image/png", previewUrl: null };
+    }
+  }
+
   async function uploadOwnAvatar(file) {
     const sb = client();
     const { data: sessData } = await sb.auth.getSession();
     const uid = sessData?.session?.user?.id;
     if (!uid) throw new Error("Not signed in.");
 
-    const cleanName = String(file.name || "avatar.png").replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = `${uid}/${Date.now()}_${cleanName}`;
+    const prepared = await compressAvatarFile(file);
+    const path = `${uid}/${Date.now()}_avatar.${prepared.ext}`;
 
-    const { error: upErr } = await sb.storage.from("avatars").upload(path, file, {
-      contentType: file.type,
-      upsert: false,
+    const { error: upErr } = await sb.storage.from("avatars").upload(path, prepared.blob, {
+      contentType: prepared.contentType,
+      upsert: true,
     });
     if (upErr) throw upErr;
 
-    const { error: profErr } = await sb.from("profiles").update({ avatar_url: path }).eq("id", uid);
-    if (profErr) throw profErr;
+    const { error: rpcErr } = await sb.rpc("update_own_avatar", { p_avatar_path: path });
+    if (rpcErr) {
+      const { error: profErr } = await sb.from("profiles").update({ avatar_url: path }).eq("id", uid);
+      if (profErr) throw profErr;
+    }
 
     const { data: signed } = await sb.storage.from("avatars").createSignedUrl(path, 3600);
-    return { path, signedUrl: signed?.signedUrl || null };
+    return { path, signedUrl: signed?.signedUrl || prepared.previewUrl || null };
   }
 
   async function getSignedAvatarUrl(path) {
@@ -469,17 +507,22 @@
 
   async function fetchAdminElections() {
     const sb = client();
-    const [{ data: electionsRows, error: eErr }, { data: posRows, error: pErr }, { data: candRows, error: cErr }] =
-      await Promise.all([
-        sb
-          .from("elections")
-          .select(
-            "id, title, description, election_type, status, voting_starts_at, voting_ends_at, nomination_starts_at, nomination_ends_at, candidate_list_published, results_published_at, created_at",
-          )
-          .order("created_at", { ascending: false }),
-        sb.from("positions").select("id, election_id, title, display_order").order("display_order", { ascending: true }),
-        sb.from("candidates").select("id, election_id, is_published"),
-      ]);
+    const [
+      { data: electionsRows, error: eErr },
+      { data: posRows, error: pErr },
+      { data: candRows, error: cErr },
+      { data: vsRows },
+    ] = await Promise.all([
+      sb
+        .from("elections")
+        .select(
+          "id, title, description, election_type, status, voting_starts_at, voting_ends_at, nomination_starts_at, nomination_ends_at, candidate_list_published, results_published_at, created_at",
+        )
+        .order("created_at", { ascending: false }),
+      sb.from("positions").select("id, election_id, title, display_order").order("display_order", { ascending: true }),
+      sb.from("candidates").select("id, election_id, is_published"),
+      sb.from("voter_status").select("election_id, has_voted").eq("has_voted", true),
+    ]);
 
     if (eErr) throw eErr;
     if (pErr) throw pErr;
@@ -498,20 +541,14 @@
       }
     }
 
-    const statsResults = await Promise.all(
-      (electionsRows || []).map((e) =>
-        sb
-          .rpc("get_election_statistics", { p_election_id: e.id })
-          .then((r) => (r.error ? null : r.data))
-          .catch(() => null),
-      ),
-    );
+    const voteCountByElec = new Map();
+    for (const v of vsRows || []) {
+      voteCountByElec.set(v.election_id, (voteCountByElec.get(v.election_id) || 0) + 1);
+    }
 
-    return (electionsRows || []).map((e, idx) => {
+    return (electionsRows || []).map((e) => {
       const positions = posByElec.get(e.id) || [];
-      const st = statsResults[idx] || {};
-      const votes = Number(st.votes_cast || 0);
-      const eligible = Number(st.eligible_count || 0);
+      const votes = voteCountByElec.get(e.id) || 0;
       return {
         id: e.id,
         title: e.title,
@@ -525,13 +562,10 @@
         candidateListPublished: !!e.candidate_list_published,
         positions,
         posList: positions.map((p) => p.title),
-        candidates: Number(st.candidates_count ?? candCountByElec.get(e.id) ?? 0),
+        candidates: candCountByElec.get(e.id) || 0,
         votes,
-        eligible,
-        progress: eligible > 0 ? Math.min(100, Math.round((votes / eligible) * 100)) : 0,
-        activeSessions: Number(st.active_sessions || 0),
-        suspendedSessions: Number(st.suspended_sessions || 0),
-        openAlerts: Number(st.open_alerts || 0),
+        eligible: 0,
+        progress: 0,
       };
     });
   }
@@ -585,13 +619,53 @@
     return data;
   }
 
-  async function deleteUpcomingElection(electionId) {
-    const { error } = await client().from("elections").delete().eq("id", Number(electionId)).eq("status", "upcoming");
+  async function adminDeleteElection(electionId, reason) {
+    const { data, error } = await client().rpc("admin_delete_election", {
+      p_election_id: Number(electionId),
+      p_reason: reason || null,
+    });
     if (error) throw error;
-    return true;
+    return data;
+  }
+
+  async function deleteUpcomingElection(electionId) {
+    return await adminDeleteElection(electionId, "Admin deleted election");
+  }
+
+  async function adminDeleteStudent(studentUserId, reason) {
+    return await global.dvInvokeEdge("admin-delete-student", {
+      student_user_id: studentUserId,
+      reason: reason || "Admin deleted student account",
+    });
   }
 
   /* ===== SECURE VOTING & VOTING-ONLY PROCTORING ===== */
+
+  async function getElectionProctoringPolicy(electionId) {
+    const { data, error } = await client().rpc("get_election_proctoring_policy", {
+      p_election_id: Number(electionId),
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function upsertElectionProctoringPolicy(electionId, policy) {
+    const { data, error } = await client().rpc("upsert_election_proctoring_policy", {
+      p_election_id: Number(electionId),
+      p_policy: policy && typeof policy === "object" ? policy : {},
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function updateProctoringSessionConsent(sessionId, payload) {
+    const { data, error } = await client().rpc("update_proctoring_session_consent", {
+      p_session_id: sessionId,
+      p_payload: payload && typeof payload === "object" ? payload : {},
+    });
+    if (error) throw error;
+    return data;
+  }
 
   async function startVoting(electionId) {
     const { data, error } = await client().rpc("start_voting", { p_election_id: Number(electionId) });
@@ -618,11 +692,12 @@
     return data;
   }
 
-  async function logProctoringEvent(sessionId, eventType, severity) {
+  async function logProctoringEvent(sessionId, eventType, severity, metadata) {
     const { data, error } = await client().rpc("log_proctoring_event", {
       p_session_id: sessionId,
       p_event_type: eventType,
       p_severity: Number(severity || 1),
+      p_metadata: metadata && typeof metadata === "object" ? metadata : {},
     });
     if (error) throw error;
     return data;
@@ -667,13 +742,12 @@
     if (prErr) throw prErr;
 
     const profMap = new Map((profRows || []).map((p) => [p.id, p]));
-    let verifiedCount = 0;
-    let pendingCount = 0;
+    let activeStudents = 0;
+    let disabledStudents = 0;
     for (const s of studentRows || []) {
       const p = profMap.get(s.user_id);
-      if (p?.account_status === "disabled") continue;
-      if (s.email_verified_at) verifiedCount++;
-      else pendingCount++;
+      if (p?.account_status === "disabled") disabledStudents++;
+      else activeStudents++;
     }
 
     const activeOrUpcomingElections = (elecRows || []).filter(
@@ -691,8 +765,8 @@
 
     return {
       totalStudents: (studentRows || []).length,
-      verifiedStudents: verifiedCount,
-      pendingStudents: pendingCount,
+      verifiedStudents: activeStudents,
+      pendingStudents: disabledStudents,
       activeOrUpcomingElections,
       nominationsCount: (nomRows || []).length,
       totalVotesCast: (vsRows || []).length,
@@ -729,15 +803,13 @@
 
     const students = (stuRows || []).map((s) => {
       const p = profMap.get(s.user_id) || {};
-      let status = "pending";
-      if (p.account_status === "disabled") status = "disabled";
-      else if (s.email_verified_at) status = "verified";
+      const status = p.account_status === "disabled" ? "disabled" : "active";
 
       return {
         userId: s.user_id,
         studentId: s.student_id,
         fullName: p.full_name || "—",
-        email: s.registered_email,
+        email: s.registered_email || "",
         department: s.department || "",
         programme: s.programme || "",
         academicYear: s.academic_year || "",
@@ -825,7 +897,7 @@
       await Promise.all([
         sb
           .from("voting_sessions")
-          .select("id, election_id, student_user_id, status, started_at, expires_at, last_seen_at, ended_at, warning_count, revocation_reason")
+          .select("id, election_id, student_user_id, status, session_mode, started_at, expires_at, last_seen_at, ended_at, warning_count, tab_switch_count, window_blur_count, fullscreen_exit_count, interruption_count, revocation_reason, suspension_reason")
           .order("last_seen_at", { ascending: false })
           .limit(100),
         sb.from("students").select("user_id, student_id"),
@@ -850,21 +922,26 @@
       studentUserId: s.student_user_id,
       studentId: stuMap.get(s.student_user_id) || "—",
       status: s.status,
+      sessionMode: s.session_mode || "BROWSER_ONLY",
       startedAt: s.started_at,
       expiresAt: s.expires_at,
       lastSeenAt: s.last_seen_at,
       endedAt: s.ended_at,
       warningCount: Number(s.warning_count || 0),
-      revocationReason: s.revocation_reason || "",
+      tabSwitchCount: Number(s.tab_switch_count || 0),
+      windowBlurCount: Number(s.window_blur_count || 0),
+      fullscreenExitCount: Number(s.fullscreen_exit_count || 0),
+      interruptionCount: Number(s.interruption_count || 0),
+      revocationReason: s.revocation_reason || s.suspension_reason || "",
       ballotAccepted: votedSet.has(`${s.election_id}:${s.student_user_id}`),
       isLive:
-        (s.status === "active" || s.status === "paused" || s.status === "suspended") &&
+        ["active", "paused", "suspended", "SUSPENDED_PENDING_REVIEW", "ACCESS_SUSPENDED"].includes(s.status) &&
         new Date(s.expires_at).getTime() > nowMs,
     }));
 
     return {
       activeCount: sessions.filter((s) => s.status === "active" && new Date(s.expiresAt).getTime() > nowMs).length,
-      suspendedCount: sessions.filter((s) => s.status === "suspended").length,
+      suspendedCount: sessions.filter((s) => ["suspended", "SUSPENDED_PENDING_REVIEW", "ACCESS_SUSPENDED"].includes(s.status)).length,
       totalVotesCast: (vsRows || []).length,
       sessions,
     };
@@ -892,7 +969,7 @@
         sb.from("students").select("user_id, student_id"),
         sb.from("elections").select("id, title"),
         sb.from("voter_status").select("election_id, student_user_id, has_voted").eq("has_voted", true),
-        sb.from("voting_sessions").select("id, status"),
+        sb.from("voting_sessions").select("id, status, session_mode, tab_switch_count, window_blur_count, fullscreen_exit_count, interruption_count, suspension_reason, admin_decision"),
       ]);
 
     if (pErr) throw pErr;
@@ -904,24 +981,34 @@
     const stuMap = new Map((stuRows || []).map((s) => [s.user_id, s.student_id]));
     const elecMap = new Map((elecRows || []).map((e) => [e.id, e.title]));
     const votedSet = new Set((vsRows || []).map((v) => `${v.election_id}:${v.student_user_id}`));
-    const sessMap = new Map((sessRows || []).map((s) => [s.id, s.status]));
+    const sessMap = new Map((sessRows || []).map((s) => [s.id, s]));
 
-    return (evRows || []).map((ev) => ({
-      id: ev.id,
-      votingSessionId: ev.voting_session_id,
-      sessionStatus: sessMap.get(ev.voting_session_id) || "unknown",
-      electionId: ev.election_id,
-      electionTitle: elecMap.get(ev.election_id) || "—",
-      studentUserId: ev.student_user_id,
-      studentId: stuMap.get(ev.student_user_id) || "—",
-      eventType: ev.event_type,
-      severity: Number(ev.severity || 1),
-      reviewStatus: ev.review_status,
-      reviewNote: ev.review_note || "",
-      reviewedAt: ev.reviewed_at || null,
-      createdAt: ev.created_at,
-      ballotAccepted: votedSet.has(`${ev.election_id}:${ev.student_user_id}`),
-    }));
+    return (evRows || []).map((ev) => {
+      const sess = sessMap.get(ev.voting_session_id) || {};
+      return {
+        id: ev.id,
+        votingSessionId: ev.voting_session_id,
+        sessionStatus: sess.status || "unknown",
+        sessionMode: sess.session_mode || "BROWSER_ONLY",
+        tabSwitchCount: Number(sess.tab_switch_count || 0),
+        windowBlurCount: Number(sess.window_blur_count || 0),
+        fullscreenExitCount: Number(sess.fullscreen_exit_count || 0),
+        interruptionCount: Number(sess.interruption_count || 0),
+        suspensionReason: sess.suspension_reason || "",
+        adminDecision: sess.admin_decision || "",
+        electionId: ev.election_id,
+        electionTitle: elecMap.get(ev.election_id) || "—",
+        studentUserId: ev.student_user_id,
+        studentId: stuMap.get(ev.student_user_id) || "—",
+        eventType: ev.event_type,
+        severity: Number(ev.severity || 1),
+        reviewStatus: ev.review_status,
+        reviewNote: ev.review_note || "",
+        reviewedAt: ev.reviewed_at || null,
+        createdAt: ev.created_at,
+        ballotAccepted: votedSet.has(`${ev.election_id}:${ev.student_user_id}`),
+      };
+    });
   }
 
   async function reviewProctoringEvent(eventId, action, note) {
@@ -1099,6 +1186,13 @@
     closeElection,
     reopenElection,
     deleteUpcomingElection,
+    startVoting,
+    adminDeleteElection,
+    deleteUpcomingElection,
+    adminDeleteStudent,
+    getElectionProctoringPolicy,
+    upsertElectionProctoringPolicy,
+    updateProctoringSessionConsent,
     startVoting,
     submitBallot,
     cancelVoting,

@@ -29,120 +29,51 @@ Deno.serve(async (req: Request) => {
     const anon = createAnonClient();
     const ip = getClientIp(req);
 
-    // Load configurable rate-limit policy
-    const { data: secSetting } = await admin
-      .from("system_settings")
-      .select("value")
-      .eq("key", "security_policies")
-      .maybeSingle();
-    const secVal = (secSetting?.value as Record<string, unknown> | undefined) ?? {};
-    const maxAttempts = Number(secVal.login_max_attempts ?? 5);
-    const lockoutSec = Number(secVal.login_lockout_seconds ?? 300);
-
-    // Rate-limit by IP and by Student ID (never leaks whether ID exists)
-    const { data: ipRl } = await admin.rpc("dv_rate_limit_check", {
-      p_scope: "student_login_ip",
-      p_subject_key: ip,
-      p_max_attempts: maxAttempts * 3,
-      p_window_seconds: 300,
-      p_lockout_seconds: lockoutSec,
+    // Single fast SQL RPC checks rate limits, resolves student + auth email, and confirms active status
+    const { data: bundle, error: bundleErr } = await admin.rpc("dv_student_login_bundle", {
+      p_student_id: studentId,
+      p_ip: ip,
+      p_max_attempts: 8,
+      p_lockout_seconds: 180,
     });
-    if (ipRl && ipRl.allowed === false) {
+
+    if (bundleErr || !bundle) {
+      return jsonResponse({ error: "Unable to process login right now." }, 500);
+    }
+    if (bundle.rate_limited) {
       return jsonResponse(
-        { error: `Too many login attempts. Please try again in ${ipRl.retry_after_seconds} seconds.` },
+        { error: `Too many login attempts. Please try again in ${bundle.retry_after_seconds} seconds.` },
         429,
       );
     }
 
-    const { data: idRl } = await admin.rpc("dv_rate_limit_check", {
-      p_scope: "student_login_id",
-      p_subject_key: `${ip}:${studentId.toLowerCase()}`,
-      p_max_attempts: maxAttempts,
-      p_window_seconds: 300,
-      p_lockout_seconds: lockoutSec,
-    });
-    if (idRl && idRl.allowed === false) {
-      return jsonResponse(
-        { error: `Too many login attempts. Please try again in ${idRl.retry_after_seconds} seconds.` },
-        429,
-      );
+    const attempts = Number(bundle.attempts ?? 1);
+    if (attempts > 2) {
+      await sleepProgressiveDelay(attempts - 1);
     }
 
-    await sleepProgressiveDelay(Number(idRl?.attempts ?? 1));
-
-    // Trusted backend lookup: Student ID -> registered_email (NEVER returned to browser)
-    const { data: student, error: lookupErr } = await admin
-      .from("students")
-      .select("user_id, student_id, registered_email, department, programme, academic_year, semester, batch, email_verified_at")
-      .eq("student_id", studentId)
-      .maybeSingle();
-
-    if (lookupErr || !student) {
+    if (!bundle.found || !bundle.auth_email) {
       return jsonResponse({ error: "Invalid Student ID or password." }, 401);
     }
 
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("full_name, role, account_status, avatar_url")
-      .eq("id", student.user_id)
-      .single();
-
-    if (!profile || profile.role !== "student") {
-      return jsonResponse({ error: "Invalid Student ID or password." }, 401);
-    }
-
-    // Verify password through Supabase Auth (never stored or checked in app tables)
-    const { data: authData, error: authErr } = await anon.auth.signInWithPassword({
-      email: student.registered_email,
-      password,
-    });
-
-    if (authErr) {
-      const msg = (authErr.message ?? "").toLowerCase();
-      const code = (authErr as { code?: string }).code ?? "";
-      if (code === "email_not_confirmed" || msg.includes("email not confirmed")) {
-        if (profile.account_status === "disabled" || profile.account_status === "suspended") {
-          return jsonResponse({ error: "Your account is disabled or suspended. Contact the election office." }, 403);
-        }
-        return jsonResponse({
-          status: "verification_required",
-          message: "Your registered email is not verified yet. Request a verification link, open it, then log in again.",
-        });
-      }
-      return jsonResponse({ error: "Invalid Student ID or password." }, 401);
-    }
-
-    if (!authData.session || !authData.user) {
-      return jsonResponse({ error: "Invalid Student ID or password." }, 401);
-    }
-
-    // Enforce active roster and enabled status after valid password
-    if (profile.account_status === "disabled" || profile.account_status === "suspended" || profile.account_status === "rejected") {
-      await admin.auth.admin.signOut(authData.session.access_token, "global");
+    if (bundle.account_status === "disabled" || bundle.account_status === "suspended" || bundle.account_status === "rejected") {
       return jsonResponse({ error: "Your account is disabled or suspended. Contact the election office." }, 403);
     }
 
-    if (!authData.user.email_confirmed_at) {
-      await admin.auth.admin.signOut(authData.session.access_token, "global");
-      return jsonResponse({
-        status: "verification_required",
-        message: "Your registered email is not verified yet. Request a verification link, open it, then log in again.",
-      });
+    const { data: authData, error: authErr } = await anon.auth.signInWithPassword({
+      email: String(bundle.auth_email),
+      password,
+    });
+
+    if (authErr || !authData?.session || !authData?.user) {
+      return jsonResponse({ error: "Invalid Student ID or password." }, 401);
     }
 
-    // Sync students.email_verified_at if confirmed via Auth
-    if (!student.email_verified_at || profile.account_status === "pending_verification") {
-      await admin.rpc("dv_mark_student_verified", {
-        p_user_id: student.user_id,
-        p_verified_at: authData.user.email_confirmed_at,
-      });
-    }
-
-    // Reset login rate limit on clean sign-in
-    await admin.rpc("dv_reset_rate_limit", {
+    // Non-blocking cleanup of login rate-limit counter
+    admin.rpc("dv_reset_rate_limit", {
       p_scope: "student_login_id",
       p_subject_key: `${ip}:${studentId.toLowerCase()}`,
-    });
+    }).then(() => {}, () => {});
 
     return jsonResponse({
       status: "authenticated",
@@ -153,15 +84,15 @@ Deno.serve(async (req: Request) => {
         expires_at: authData.session.expires_at,
       },
       student: {
-        user_id: student.user_id,
-        student_id: student.student_id,
-        full_name: profile.full_name,
-        department: student.department,
-        programme: student.programme,
-        academic_year: student.academic_year,
-        semester: student.semester,
-        batch: student.batch,
-        avatar_url: profile.avatar_url,
+        user_id: bundle.user_id,
+        student_id: bundle.student_id,
+        full_name: bundle.full_name,
+        department: bundle.department,
+        programme: bundle.programme,
+        academic_year: bundle.academic_year,
+        semester: bundle.semester,
+        batch: bundle.batch,
+        avatar_url: bundle.avatar_url,
       },
     });
   } catch (err) {

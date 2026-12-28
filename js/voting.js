@@ -66,6 +66,7 @@
         electionId: Number(eid),
         sessionId: sess.session_id,
         sessionStatus: sess.status || "active",
+        sessionMode: sess.session_mode || "BROWSER_ONLY",
         expiresAt: sess.expires_at,
         idempotencyKey: crypto.randomUUID(),
         selections: {},
@@ -73,6 +74,7 @@
         submitted: false,
       };
       global.navigateTo("voting");
+      global.initVotingProctoring?.(sess);
     } catch (err) {
       global.showToast?.(err?.message || "Unable to start secure voting session.", "error");
     }
@@ -135,7 +137,7 @@
                   .map((c) => {
                     const selected = Number(selId) === Number(c.id);
                     const photoUrl = global.dvUi.resolveCandidatePhotoUrl(c);
-                    return `<div class="candidate-vote-card ${selected ? "selected" : ""}" onclick="selectCandidate(${Number(currentPos.id)},${Number(c.id)})" role="radio" aria-checked="${selected}" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCandidate(${Number(currentPos.id)},${Number(c.id)})}">
+                    return `<div class="candidate-vote-card ${selected ? "selected" : ""}" data-cand-id="${Number(c.id)}" onclick="selectCandidate(${Number(currentPos.id)},${Number(c.id)})" role="radio" aria-checked="${selected}" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCandidate(${Number(currentPos.id)},${Number(c.id)})}">
                       <div class="cvc-radio"></div>
                       <div class="cvc-content">
                         <img src="${esc(photoUrl)}" alt="${esc(c.display_name)}" class="cvc-photo">
@@ -167,12 +169,22 @@
       }
     }
 
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    const pageEl = document.getElementById("page-voting");
+    global.dvUi.refreshIcons(pageEl);
   };
 
   global.selectCandidate = function selectCandidate(positionId, candidateId) {
     global.state.voting.selections[positionId] = Number(candidateId);
-    global.renderVotingStep();
+    const cards = document.querySelectorAll("#votingContent .candidate-vote-card");
+    if (cards.length) {
+      cards.forEach((card) => {
+        const isSel = Number(card.dataset.candId) === Number(candidateId);
+        card.classList.toggle("selected", isSel);
+        card.setAttribute("aria-checked", String(isSel));
+      });
+    } else {
+      global.renderVotingStep();
+    }
   };
 
   global.nextVotingStep = function nextVotingStep() {
@@ -281,6 +293,7 @@
       v.submitted = true;
       v.selections = {};
       global.state.votedElections.add(Number(election.id));
+      global.stopProctoringMedia?.();
 
       global.closeModal("modalVoteConfirm");
       global.navigateTo("vote-success");
@@ -312,6 +325,7 @@
 
   global.cancelActiveVoting = async function cancelActiveVoting() {
     const sid = global.state?.voting?.sessionId;
+    global.stopProctoringMedia?.();
     if (sid && !global.state?.voting?.submitted) {
       await global.dvApi.cancelVoting(sid, "Student exited voting screen").catch(() => {});
     }

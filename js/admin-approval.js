@@ -261,8 +261,11 @@
         return;
       }
 
-      // Enforce verified email before granting Admin Portal access (email-only verification)
-      await global.dvAuth.requireAdminEmailVerified();
+      // Enforce verified email from sign-in response directly without an extra Auth roundtrip
+      if (!authData?.user?.email_confirmed_at) {
+        await sb.auth.signOut().catch(() => {});
+        throw new Error("Verify your email address first using the confirmation link sent to your inbox.");
+      }
 
       global.state = global.state || {};
       global.state.isAdmin = true;
@@ -275,10 +278,10 @@
       if (profName) profName.value = profile.full_name;
       if (profEmail) profEmail.value = authData.user?.email || email;
 
+      // navigateTo('admin') already invokes renderAdminDashboard via navigateAdmin; hydrate secondary panels asynchronously
       global.navigateTo("admin");
-      await Promise.all([
-        global.renderApprovals(),
-        global.renderAdminDashboard?.(),
+      Promise.allSettled([
+        global.renderApprovals?.(),
         global.renderAdminProfile?.(),
       ]);
       global.showToast?.(`Welcome, ${profile.full_name}.`, "success");

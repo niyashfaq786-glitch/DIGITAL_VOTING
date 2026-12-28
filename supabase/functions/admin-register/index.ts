@@ -80,7 +80,10 @@ Deno.serve(async (req: Request) => {
     if (allowedDomains.length > 0) {
       const domain = email.split("@")[1] ?? "";
       if (!allowedDomains.includes(domain)) {
-        return jsonResponse({ error: "Official college email domain is required for administrator registration." }, 400);
+        return jsonResponse(
+          { error: `Only ${allowedDomains.join(", ")} email addresses are allowed for administrator verification.` },
+          400,
+        );
       }
     }
 

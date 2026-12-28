@@ -2,7 +2,6 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
   corsHeaders,
   createAdminClient,
-  isAllowedRedirectUrl,
   jsonResponse,
   requireActiveAdminMfa,
 } from "../_shared/common.ts";
@@ -11,12 +10,17 @@ interface StudentImportRow {
   student_id?: string;
   password?: string;
   full_name?: string;
-  email?: string;
   department?: string;
-  programme?: string;
   academic_year?: string;
+  programme?: string;
   semester?: string;
   batch?: string;
+}
+
+function makeInternalAuthEmail(studentId: string): string {
+  const slug = studentId.toLowerCase().replace(/[^a-z0-9._-]/g, "_") || "stu";
+  const uniq = crypto.randomUUID().slice(0, 8);
+  return `stu_${slug}_${uniq}@students.digitalvote.internal`;
 }
 
 Deno.serve(async (req: Request) => {
@@ -34,19 +38,12 @@ Deno.serve(async (req: Request) => {
 
     const body = (await req.json()) as {
       rows?: StudentImportRow[];
-      redirect_to?: string;
     };
     const rows = Array.isArray(body.rows) ? body.rows : [];
     if (rows.length === 0 || rows.length > 200) {
       return jsonResponse({ error: "Provide between 1 and 200 student rows per batch." }, 400);
     }
 
-    const redirectTo = isAllowedRedirectUrl(body.redirect_to);
-    if (body.redirect_to && !redirectTo) {
-      return jsonResponse({ error: "Redirect URL is not in the approved allowlist." }, 400);
-    }
-
-    // Load configurable college & security policies
     const { data: settingsRows } = await admin
       .from("system_settings")
       .select("key, value")
@@ -61,12 +58,8 @@ Deno.serve(async (req: Request) => {
 
     const minDigits = Number(secCfg.min_student_numeric_password_length ?? 10);
     const idRegex = new RegExp(String(collegeCfg.student_id_regex ?? "^[A-Za-z0-9_-]{4,32}$"));
-    const allowedDomains = Array.isArray(collegeCfg.allowed_student_email_domains)
-      ? (collegeCfg.allowed_student_email_domains as string[]).map((d) => d.toLowerCase())
-      : [];
 
     const seenIds = new Set<string>();
-    const seenEmails = new Set<string>();
     const results: Array<{ row_index: number; student_id: string; status: "created" | "failed"; error?: string }> = [];
 
     let createdCount = 0;
@@ -77,10 +70,9 @@ Deno.serve(async (req: Request) => {
       const studentId = String(r.student_id ?? "").trim();
       const password = String(r.password ?? "").trim();
       const fullName = String(r.full_name ?? "").trim();
-      const email = String(r.email ?? "").trim().toLowerCase();
       const department = String(r.department ?? "").trim();
-      const programme = String(r.programme ?? "").trim() || null;
       const academicYear = String(r.academic_year ?? "").trim();
+      const programme = String(r.programme ?? "").trim() || null;
       const semester = String(r.semester ?? "").trim() || null;
       const batch = String(r.batch ?? "").trim() || null;
 
@@ -94,19 +86,9 @@ Deno.serve(async (req: Request) => {
       if (!/^\d+$/.test(password) || password.length < minDigits) {
         errs.push(`Password must be at least ${minDigits} digits`);
       }
-      if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-        errs.push("Invalid email");
-      } else if (allowedDomains.length > 0) {
-        const domain = email.split("@")[1] ?? "";
-        if (!allowedDomains.includes(domain)) {
-          errs.push("Email domain not allowed by college settings");
-        }
-      }
 
-      if (studentId && seenIds.has(studentId)) errs.push("Duplicate Student ID in batch");
-      if (email && seenEmails.has(email)) errs.push("Duplicate email in batch");
-      if (studentId) seenIds.add(studentId);
-      if (email) seenEmails.add(email);
+      if (studentId && seenIds.has(studentId.toLowerCase())) errs.push("Duplicate Student ID in batch");
+      if (studentId) seenIds.add(studentId.toLowerCase());
 
       if (errs.length > 0) {
         failedCount++;
@@ -114,11 +96,10 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      // Check existing DB conflicts
       const { data: conflict } = await admin
         .from("students")
-        .select("student_id, registered_email")
-        .or(`student_id.eq.${studentId},registered_email.eq.${email}`)
+        .select("student_id")
+        .eq("student_id", studentId)
         .limit(1)
         .maybeSingle();
 
@@ -128,16 +109,17 @@ Deno.serve(async (req: Request) => {
           row_index: rowNum,
           student_id: studentId,
           status: "failed",
-          error: conflict.student_id === studentId ? "Student ID already exists" : "Email already exists",
+          error: "Student ID already exists",
         });
         continue;
       }
 
-      // Create Supabase Auth user (password never stored anywhere in app tables or logs)
+      // Internal non-routable Auth identifier with email_confirm: true so NO transactional email is ever sent
+      const internalEmail = makeInternalAuthEmail(studentId);
       const { data: createdAuth, error: authErr } = await admin.auth.admin.createUser({
-        email,
+        email: internalEmail,
         password,
-        email_confirm: false,
+        email_confirm: true,
         app_metadata: { account_type: "student" },
         user_metadata: { full_name: fullName },
       });
@@ -154,11 +136,13 @@ Deno.serve(async (req: Request) => {
       }
 
       const newUserId = createdAuth.user.id;
+      const nowIso = new Date().toISOString();
+
       const { error: profErr } = await admin.from("profiles").insert({
         id: newUserId,
         full_name: fullName,
         role: "student",
-        account_status: "pending_verification",
+        account_status: "active",
         department,
       });
 
@@ -172,12 +156,13 @@ Deno.serve(async (req: Request) => {
       const { error: stuErr } = await admin.from("students").insert({
         user_id: newUserId,
         student_id: studentId,
-        registered_email: email,
+        registered_email: null,
         department,
         programme,
         academic_year: academicYear,
         semester,
         batch,
+        email_verified_at: nowIso,
         imported_by: authRes.userId,
       });
 
@@ -188,24 +173,6 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      // Trigger Supabase confirmation email
-      const anonUrl = Deno.env.get("SUPABASE_URL") ?? "";
-      const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-      if (anonUrl && anonKey) {
-        await fetch(`${anonUrl}/auth/v1/resend`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: anonKey,
-          },
-          body: JSON.stringify({
-            type: "signup",
-            email,
-            ...(redirectTo ? { options: { email_redirect_to: redirectTo } } : {}),
-          }),
-        }).catch(() => {});
-      }
-
       createdCount++;
       results.push({ row_index: rowNum, student_id: studentId, status: "created" });
     }
@@ -213,7 +180,7 @@ Deno.serve(async (req: Request) => {
     await admin.rpc("dv_service_audit_log", {
       p_actor_user_id: authRes.userId,
       p_actor_role: "admin",
-      p_action: "Provisioned student batch",
+      p_action: "Provisioned active student batch (no email)",
       p_module: "Students",
       p_outcome: "success",
       p_metadata: { total: rows.length, created: createdCount, failed: failedCount },

@@ -116,7 +116,7 @@
       })
       .join("");
 
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(container);
   };
 
   global.filterElections = function filterElections(statusFilter, btn) {
@@ -246,7 +246,7 @@
       <h2 style="font-size:1.125rem;margin-bottom:1rem">Election Positions &amp; Published Candidates</h2>
       <div class="positions-grid">${positionsHtml}</div>`;
 
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(box);
   };
 
   function toDatetimeLocalValue(isoString) {
@@ -339,8 +339,6 @@
     const typeEl = document.getElementById("elType");
     const startEl = document.getElementById("elStart");
     const endEl = document.getElementById("elEnd");
-    const nomStartEl = document.getElementById("elNomStart");
-    const nomEndEl = document.getElementById("elNomEnd");
 
     if (nameEl) nameEl.value = "";
     if (descEl) descEl.value = "";
@@ -358,14 +356,10 @@
         Array.isArray(catalog.default_positions) && catalog.default_positions.length
           ? catalog.default_positions
           : ["Chairman", "Vice Chairman", "Lady Vice Chairman", "General Secretary", "Arts Club Secretary", "Magazine Editor", "PUC"];
-      const departments = Array.isArray(catalog.departments) ? catalog.departments : [];
-      const years = Array.isArray(catalog.years) ? catalog.years : [];
 
       populateCheckboxGroup("elPositionsBox", defaultPositions, "el-pos-cb", "syncElectionSelectAll", false);
-      if (departments.length) populateCheckboxGroup("elDeptsBox", departments, "el-dept-cb", "", false);
-      if (years.length) populateCheckboxGroup("elYearsBox", years, "el-year-cb", "", false);
     } catch {
-      document.querySelectorAll(".el-pos-cb, .el-dept-cb, .el-year-cb").forEach((cb) => {
+      document.querySelectorAll(".el-pos-cb").forEach((cb) => {
         cb.checked = false;
       });
     }
@@ -374,8 +368,6 @@
     const defEnd = todayWithTimeValue(cachedSchedulePolicy.default_end_time);
     if (startEl) startEl.value = defStart;
     if (endEl) endEl.value = defEnd;
-    if (nomStartEl) nomStartEl.value = "";
-    if (nomEndEl) nomEndEl.value = "";
 
     global.syncElectionSelectAll();
     global.openModal?.("modalCreateElection");
@@ -395,12 +387,8 @@
     const electionType = document.getElementById("elType")?.value || "General";
     const startRaw = document.getElementById("elStart")?.value || "";
     const endRaw = document.getElementById("elEnd")?.value || "";
-    const nomStartRaw = document.getElementById("elNomStart")?.value || "";
-    const nomEndRaw = document.getElementById("elNomEnd")?.value || "";
 
     const positions = [...document.querySelectorAll(".el-pos-cb:checked")].map((cb) => cb.value);
-    const departments = [...document.querySelectorAll(".el-dept-cb:checked")].map((cb) => cb.value);
-    const academicYears = [...document.querySelectorAll(".el-year-cb:checked")].map((cb) => cb.value);
 
     if (!title) {
       global.showToast?.("Enter election name.", "error");
@@ -414,10 +402,6 @@
       global.showToast?.("Select at least one position for this election.", "error");
       return;
     }
-    if (!cachedSchedulePolicy.anytime_lifecycle && nomStartRaw && nomEndRaw && new Date(nomEndRaw) <= new Date(nomStartRaw)) {
-      global.showToast?.("Nomination end date & time must be after start date & time.", "error");
-      return;
-    }
 
     try {
       await global.dvApi.createElectionWithPositions({
@@ -426,18 +410,18 @@
         electionType,
         votingStartsAt: startRaw ? new Date(startRaw).toISOString() : null,
         votingEndsAt: endRaw ? new Date(endRaw).toISOString() : null,
-        nominationStartsAt: nomStartRaw ? new Date(nomStartRaw).toISOString() : null,
-        nominationEndsAt: nomEndRaw ? new Date(nomEndRaw).toISOString() : null,
+        nominationStartsAt: null,
+        nominationEndsAt: null,
         positions,
-        departments,
-        academicYears,
+        departments: [],
+        academicYears: [],
       });
 
       global.closeModal?.("modalCreateElection");
       ev.target.reset();
       global.syncElectionSelectAll();
       global.showToast?.(`Election "${title}" created! Start or close anytime from Actions.`, "success");
-      await global.renderAdminElectionsTable();
+      await global.renderAdminElectionsTable(true);
       await global.renderAdminDashboard?.();
       await global.refreshPublicData?.();
     } catch (err) {
@@ -468,7 +452,7 @@
           await global.dvApi.closeElection(el.id);
         }
         global.showToast?.(`"${el.title}" is now ${nextState}.`, "success");
-        await global.renderAdminElectionsTable();
+        await global.renderAdminElectionsTable(true);
         await global.renderAdminDashboard?.();
         await global.refreshPublicData?.();
       } catch (err) {
@@ -506,7 +490,7 @@
       try {
         await global.dvApi.reopenElection(el.id, clean);
         global.showToast?.(`"${el.title}" reopened for voting.`, "success");
-        await global.renderAdminElectionsTable();
+        await global.renderAdminElectionsTable(true);
         await global.renderAdminDashboard?.();
         await global.refreshPublicData?.();
       } catch (err) {
@@ -530,19 +514,17 @@
 
   global.openDeleteElectionModal = async function openDeleteElectionModal(id, title) {
     if (!global.state?.isAdmin) {
-      global.showToast?.("Admin MFA session is required.", "error");
+      global.showToast?.("Admin session is required.", "error");
       return;
     }
     const list = adminElectionsCache.length ? adminElectionsCache : await ensureAdminElectionsLoaded();
     const el = list.find((item) => Number(item.id) === Number(id));
-    if (el && el.status !== "upcoming") {
-      global.showToast?.("Only Upcoming elections with no ballots can be deleted.", "error");
-      return;
-    }
     const idInput = document.getElementById("deleteElectionId");
     const titleEl = document.getElementById("deleteElectionTitle");
     if (idInput) idInput.value = String(id);
-    if (titleEl) titleEl.textContent = `Delete "${el?.title || title || "Election"}"?`;
+    if (titleEl) {
+      titleEl.textContent = `Delete "${el?.title || title || "Election"}"?`;
+    }
     global.openModal?.("modalDeleteElection");
   };
 
@@ -550,10 +532,10 @@
     const id = Number(document.getElementById("deleteElectionId")?.value || 0);
     if (!id) return;
     try {
-      await global.dvApi.deleteUpcomingElection(id);
+      await global.dvApi.adminDeleteElection(id, "Deleted by administrator");
       global.closeModal?.("modalDeleteElection");
-      global.showToast?.("Upcoming election deleted.", "success");
-      await global.renderAdminElectionsTable();
+      global.showToast?.("Election deleted.", "success");
+      await global.renderAdminElectionsTable(true);
       await global.renderAdminDashboard?.();
       await global.refreshPublicData?.();
     } catch (err) {
@@ -561,24 +543,29 @@
     }
   };
 
-  global.renderAdminElectionsTable = async function renderAdminElectionsTable() {
+  let electionsLoadedOnce = false;
+
+  global.renderAdminElectionsTable = async function renderAdminElectionsTable(forceReload) {
     const tb = document.getElementById("adminElectionsTable");
     if (!tb) return;
     const esc = global.dvUi.esc;
 
     if (!global.state?.isAdmin) {
-      tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted)">Admin MFA session required.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted)">Admin session required.</td></tr>';
       return;
     }
 
-    let elections = [];
-    try {
-      elections = await ensureAdminElectionsLoaded();
-    } catch (err) {
-      tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--danger)">${esc(err?.message || "Failed to load elections.")}</td></tr>`;
-      return;
+    if (!electionsLoadedOnce || forceReload === true) {
+      try {
+        await ensureAdminElectionsLoaded();
+        electionsLoadedOnce = true;
+      } catch (err) {
+        tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--danger)">${esc(err?.message || "Failed to load elections.")}</td></tr>`;
+        return;
+      }
     }
 
+    const elections = adminElectionsCache;
     const q = (document.getElementById("electionSearch")?.value || "").trim().toLowerCase();
     const filtered = elections.filter(
       (e) =>
@@ -596,10 +583,7 @@
 
     tb.innerHTML = filtered
       .map((e) => {
-        const delBtn =
-          e.status === "upcoming"
-            ? `<button class="danger-btn" onclick="openDeleteElectionModal(${Number(e.id)},'${esc(e.title).replace(/'/g, "\\'")}')" title="Delete" aria-label="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button>`
-            : "";
+        const delBtn = `<button class="danger-btn" onclick="openDeleteElectionModal(${Number(e.id)},'${esc(e.title).replace(/'/g, "\\'")}')" title="Delete" aria-label="Delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i></button>`;
         return `<tr>
           <td class="font-medium td-primary" data-label="Election">${esc(e.title)}<div class="text-xs text-muted">${esc(e.type || "General")} &middot; ${(e.posList || []).length} positions${e.candidateListPublished ? " &middot; List Published" : ""}</div></td>
           <td data-label="Status">${global.getStatusBadge(e.status)}</td>
@@ -612,6 +596,6 @@
       })
       .join("");
 
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(tb);
   };
 })(window);
