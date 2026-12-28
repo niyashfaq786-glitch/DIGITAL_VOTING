@@ -60,13 +60,20 @@
       return;
     }
 
+    let preStream = null;
     try {
+      // Request camera & microphone inside the click gesture while starting the session
+      if (navigator.mediaDevices?.getUserMedia) {
+        preStream = await navigator.mediaDevices
+          .getUserMedia({ video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } }, audio: true })
+          .catch(() => null);
+      }
       const sess = await global.dvApi.startVoting(Number(eid));
       global.state.voting = {
         electionId: Number(eid),
         sessionId: sess.session_id,
         sessionStatus: sess.status || "active",
-        sessionMode: sess.session_mode || "BROWSER_ONLY",
+        sessionMode: sess.session_mode || "AWAITING_CONSENT",
         expiresAt: sess.expires_at,
         idempotencyKey: crypto.randomUUID(),
         selections: {},
@@ -74,8 +81,13 @@
         submitted: false,
       };
       global.navigateTo("voting");
-      global.initVotingProctoring?.(sess);
+      await global.initVotingProctoring?.(sess, preStream);
     } catch (err) {
+      if (preStream) {
+        preStream.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+      }
       global.showToast?.(err?.message || "Unable to start secure voting session.", "error");
     }
   };
@@ -174,6 +186,10 @@
   };
 
   global.selectCandidate = function selectCandidate(positionId, candidateId) {
+    if (global.state.voting.sessionStatus !== "active") {
+      global.showToast?.("Voting is locked or cancelled due to proctoring.", "error");
+      return;
+    }
     global.state.voting.selections[positionId] = Number(candidateId);
     const cards = document.querySelectorAll("#votingContent .candidate-vote-card");
     if (cards.length) {
@@ -189,7 +205,7 @@
 
   global.nextVotingStep = function nextVotingStep() {
     if (global.state.voting.sessionStatus !== "active") {
-      global.showToast?.("Your voting session is paused or suspended. Revalidate first.", "error");
+      global.showToast?.("Voting cannot continue: session was cancelled or proctoring access is missing.", "error");
       return;
     }
     const election = findActiveVotingElection();
@@ -251,7 +267,7 @@
       ${items}
       <div class="review-warning"><i data-lucide="alert-triangle" style="width:20px;height:20px;flex-shrink:0"></i>Once your ballot is submitted and confirmed by the server, it cannot be changed or viewed again.</div>`;
 
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(reviewEl);
   };
 
   global.submitVote = async function submitVote() {

@@ -116,7 +116,7 @@
       });
 
       tb.innerHTML = rowsHtml;
-      setTimeout(() => global.lucide?.createIcons(), 50);
+      global.dvUi.refreshIcons(tb);
     } catch (err) {
       tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--danger)">${esc(err?.message || "Failed to load results.")}</td></tr>`;
     }

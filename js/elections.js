@@ -73,7 +73,7 @@
         <h3 style="color:var(--text-muted);font-size:1rem">No Elections Found</h3>
         <p class="text-sm text-muted" style="margin-top:0.25rem">Elections created and published by the administration will appear here.</p>
       </div>`;
-      setTimeout(() => global.lucide?.createIcons(), 50);
+      global.dvUi.refreshIcons(container);
       return;
     }
 
@@ -134,26 +134,31 @@
 
   global.loadPublicElections = async function loadPublicElections() {
     try {
-      const list = await global.dvApi.fetchPublicElections();
-      global.elections = list;
+      const bundle = await global.dvApi.fetchPublicBootstrapBundle();
+      global.elections = bundle.elections || [];
       publicLoaded = true;
-      return list;
-    } catch (err) {
-      global.showToast?.(err?.message || "Could not load elections.", "error");
-      return global.elections || [];
+      return global.elections;
+    } catch {
+      try {
+        const list = await global.dvApi.fetchPublicElections();
+        global.elections = list;
+        publicLoaded = true;
+        return list;
+      } catch (err) {
+        global.showToast?.(err?.message || "Could not load elections.", "error");
+        return global.elections || [];
+      }
     }
   };
 
   global.initLanding = async function initLanding() {
     try {
-      const [stats, list, settings] = await Promise.all([
-        global.dvApi.fetchPublicLandingStats(),
-        global.loadPublicElections(),
-        global.dvApi.fetchPublicSettings().catch(() => ({})),
-      ]);
-      applyPublicSettings(settings);
-      renderPublicStats(stats);
-      global.renderElectionCards(document.getElementById("landingElections"), (list || []).slice(0, 3));
+      const bundle = await global.dvApi.fetchPublicBootstrapBundle();
+      global.elections = bundle.elections || [];
+      publicLoaded = true;
+      applyPublicSettings(bundle.settings || {});
+      renderPublicStats(bundle.stats || {});
+      global.renderElectionCards(document.getElementById("landingElections"), global.elections.slice(0, 3));
     } catch (err) {
       renderPublicStats({ active_elections: 0, registered_students: 0, published_candidates: 0, votes_cast: 0 });
       global.renderElectionCards(document.getElementById("landingElections"), []);
@@ -422,8 +427,7 @@
       global.syncElectionSelectAll();
       global.showToast?.(`Election "${title}" created! Start or close anytime from Actions.`, "success");
       await global.renderAdminElectionsTable(true);
-      await global.renderAdminDashboard?.();
-      await global.refreshPublicData?.();
+      Promise.allSettled([global.renderAdminDashboard?.(), global.refreshPublicData?.()]);
     } catch (err) {
       global.showToast?.(err?.message || "Failed to create election.", "error");
     }
@@ -453,8 +457,7 @@
         }
         global.showToast?.(`"${el.title}" is now ${nextState}.`, "success");
         await global.renderAdminElectionsTable(true);
-        await global.renderAdminDashboard?.();
-        await global.refreshPublicData?.();
+        Promise.allSettled([global.renderAdminDashboard?.(), global.refreshPublicData?.()]);
       } catch (err) {
         global.showToast?.(err?.message || `Failed to ${verb.toLowerCase()} election.`, "error");
       }
@@ -491,8 +494,7 @@
         await global.dvApi.reopenElection(el.id, clean);
         global.showToast?.(`"${el.title}" reopened for voting.`, "success");
         await global.renderAdminElectionsTable(true);
-        await global.renderAdminDashboard?.();
-        await global.refreshPublicData?.();
+        Promise.allSettled([global.renderAdminDashboard?.(), global.refreshPublicData?.()]);
       } catch (err) {
         global.showToast?.(err?.message || "Failed to reopen election.", "error");
       }
@@ -536,8 +538,7 @@
       global.closeModal?.("modalDeleteElection");
       global.showToast?.("Election deleted.", "success");
       await global.renderAdminElectionsTable(true);
-      await global.renderAdminDashboard?.();
-      await global.refreshPublicData?.();
+      Promise.allSettled([global.renderAdminDashboard?.(), global.refreshPublicData?.()]);
     } catch (err) {
       global.showToast?.(err?.message || "Failed to delete election.", "error");
     }

@@ -58,7 +58,16 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Revoke any active sessions & delete auth user (cascades profiles, students, nominations, voter_status, sessions)
+    // Purge dependent nomination history/docs cleanly before auth delete (blocks if registered candidate)
+    const { error: prepErr } = await admin.rpc("dv_prepare_delete_student", {
+      p_student_user_id: studentUserId,
+    });
+    if (prepErr) {
+      const msg = prepErr.message || "Unable to purge student records.";
+      return jsonResponse({ error: msg }, msg.includes("candidate") ? 409 : 500);
+    }
+
+    // Revoke any active sessions & delete auth user (cascades profiles & students)
     await admin.auth.admin.signOut(studentUserId, "global").catch(() => {});
     const { error: delErr } = await admin.auth.admin.deleteUser(studentUserId);
     if (delErr) {

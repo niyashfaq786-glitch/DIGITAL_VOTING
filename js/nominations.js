@@ -435,7 +435,7 @@
     const reasonInput = document.getElementById("nomReason");
     if (reasonInput) reasonInput.value = "";
     global.openModal("modalNomination");
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(document.getElementById("modalNomination"));
   };
 
   global.previewNominationDoc = async function previewNominationDoc(storagePath) {

@@ -10,6 +10,42 @@
     return global.dvSupabase;
   }
 
+  function mapPublicElectionRow(e) {
+    const positions = e.positions || [];
+    const cands = e.candidates || [];
+    return {
+      id: e.id,
+      title: e.title,
+      description: e.description || "",
+      type: e.election_type,
+      status: e.status,
+      startDate: e.voting_starts_at || "TBD",
+      endDate: e.voting_ends_at || "TBD",
+      nomStart: e.nomination_starts_at || "",
+      nomEnd: e.nomination_ends_at || "",
+      candidateListPublished: !!e.candidate_list_published,
+      resultsPublishedAt: e.results_published_at,
+      positions,
+      posList: positions.map((p) => p.title),
+      candidatesList: cands,
+      candidates: cands.length,
+      votes: 0,
+      eligible: 0,
+      progress: 0,
+    };
+  }
+
+  async function fetchPublicBootstrapBundle() {
+    const { data, error } = await client().rpc("get_public_bootstrap_bundle");
+    if (error) throw error;
+    const raw = data || {};
+    return {
+      stats: raw.stats || { active_elections: 0, registered_students: 0, published_candidates: 0, votes_cast: 0 },
+      settings: raw.settings || {},
+      elections: (raw.elections || []).map(mapPublicElectionRow),
+    };
+  }
+
   async function fetchPublicLandingStats() {
     const { data, error } = await client().rpc("get_public_landing_stats");
     if (error) throw error;
@@ -148,79 +184,16 @@
   }
 
   async function fetchStudentPortalData() {
-    const sb = client();
-    const { data: sessData } = await sb.auth.getSession();
-    const uid = sessData?.session?.user?.id;
-    if (!uid) throw new Error("Not signed in.");
+    const { data: bundle, error } = await client().rpc("get_student_portal_bundle");
+    if (error) throw error;
+    if (!bundle) throw new Error("Could not load student portal.");
 
-    const [
-      { data: profile, error: profErr },
-      { data: student, error: stuErr },
-      { data: electionsRows, error: eErr },
-      { data: posRows, error: pErr },
-      { data: eligRows, error: elErr },
-      { data: candRows, error: cErr },
-      { data: votedRows, error: vErr },
-      { data: nomRows, error: nErr },
-    ] = await Promise.all([
-      sb.from("profiles").select("id, full_name, role, account_status, avatar_url, department").eq("id", uid).single(),
-      sb
-        .from("students")
-        .select("user_id, student_id, registered_email, department, programme, academic_year, semester, batch, email_verified_at")
-        .eq("user_id", uid)
-        .single(),
-      sb
-        .from("elections")
-        .select(
-          "id, title, description, election_type, status, voting_starts_at, voting_ends_at, nomination_starts_at, nomination_ends_at, candidate_list_published, results_published_at, created_at",
-        )
-        .order("created_at", { ascending: false }),
-      sb.from("positions").select("id, election_id, title, display_order").order("display_order", { ascending: true }),
-      sb.from("election_eligibility").select("election_id, departments, programmes, academic_years, semesters"),
-      sb
-        .from("candidates")
-        .select("id, election_id, position_id, display_name, department, academic_year, manifesto, photo_path, is_published")
-        .eq("is_published", true),
-      sb.from("voter_status").select("election_id, has_voted, voted_day").eq("student_user_id", uid),
-      sb
-        .from("nominations")
-        .select("id, election_id, position_id, manifesto, status, review_reason, is_manual_exceptional, created_at, updated_at")
-        .eq("student_user_id", uid)
-        .order("created_at", { ascending: false }),
-    ]);
+    const settings = bundle.settings || {};
+    const catalog = settings.academic_catalog || {};
 
-    if (profErr) throw profErr;
-    if (stuErr) throw stuErr;
-    if (eErr) throw eErr;
-    if (pErr) throw pErr;
-    if (elErr) throw elErr;
-    if (cErr) throw cErr;
-    if (vErr) throw vErr;
-    if (nErr) throw nErr;
-
-    const posByElec = new Map();
-    const posById = new Map();
-    for (const p of posRows || []) {
-      if (!posByElec.has(p.election_id)) posByElec.set(p.election_id, []);
-      posByElec.get(p.election_id).push(p);
-      posById.set(p.id, p);
-    }
-
-    const eligByElec = new Map();
-    for (const er of eligRows || []) {
-      eligByElec.set(er.election_id, er);
-    }
-
-    const candsByElec = new Map();
-    for (const c of candRows || []) {
-      if (!candsByElec.has(c.election_id)) candsByElec.set(c.election_id, []);
-      candsByElec.get(c.election_id).push(c);
-    }
-
-    const allPools = (electionsRows || []).map((e) => {
-      const positions = posByElec.get(e.id) || [];
-      const cands = candsByElec.get(e.id) || [];
-      const eligible = isStudentEligible(student, eligByElec.get(e.id));
+    const allPools = (bundle.elections || []).map((e) => {
+      const positions = e.positions || [];
+      const cands = e.candidates || [];
       return {
         id: e.id,
         title: e.title,
@@ -237,31 +210,27 @@
         posList: positions.map((p) => p.title),
         candidatesList: cands,
         candidates: cands.length,
-        isEligible: eligible,
+        isEligible: e.is_eligible !== false,
         votes: 0,
         eligible: 0,
         progress: 0,
       };
     });
 
-    const settings = await fetchPublicSettings().catch(() => null);
-    const catalog = settings?.academic_catalog || {};
-
-    const poolByIdMap = new Map(allPools.map((x) => [x.id, x]));
-    const myNominations = (nomRows || []).map((n) => ({
+    const myNominations = (bundle.nominations || []).map((n) => ({
       ...n,
-      electionTitle: poolByIdMap.get(n.election_id)?.title || "—",
-      positionTitle: posById.get(n.position_id)?.title || "—",
+      electionTitle: n.election_title || "—",
+      positionTitle: n.position_title || "—",
     }));
 
     return {
-      profile,
-      student,
+      profile: bundle.profile,
+      student: bundle.student,
       allPools,
       anytimeLifecycle: catalog.anytime_lifecycle !== false,
       elections: allPools.filter((e) => e.type !== "NominationDrive" && e.isEligible),
       drives: allPools.filter((e) => e.type === "NominationDrive" && e.isEligible),
-      votedElectionIds: (votedRows || []).filter((v) => v.has_voted).map((v) => v.election_id),
+      votedElectionIds: (bundle.voted_rows || []).filter((v) => v.has_voted).map((v) => v.election_id),
       myNominations,
     };
   }
@@ -714,67 +683,18 @@
   /* ===== ADMIN PHASE 9 OPERATIONS ===== */
 
   async function fetchAdminDashboardData() {
-    const sb = client();
-    const [
-      { data: studentRows, error: sErr },
-      { data: profRows, error: pErr },
-      { data: elecRows, error: eErr },
-      { data: nomRows, error: nErr },
-      { data: vsRows, error: vErr },
-      { data: sessRows, error: vsessErr },
-      { data: procRows, error: prErr },
-    ] = await Promise.all([
-      sb.from("students").select("user_id, email_verified_at"),
-      sb.from("profiles").select("id, role, account_status").eq("role", "student"),
-      sb.from("elections").select("id, status, election_type"),
-      sb.from("nominations").select("id"),
-      sb.from("voter_status").select("election_id, has_voted").eq("has_voted", true),
-      sb.from("voting_sessions").select("id, status, expires_at"),
-      sb.from("proctoring_events").select("id, review_status"),
-    ]);
-
-    if (sErr) throw sErr;
-    if (pErr) throw pErr;
-    if (eErr) throw eErr;
-    if (nErr) throw nErr;
-    if (vErr) throw vErr;
-    if (vsessErr) throw vsessErr;
-    if (prErr) throw prErr;
-
-    const profMap = new Map((profRows || []).map((p) => [p.id, p]));
-    let activeStudents = 0;
-    let disabledStudents = 0;
-    for (const s of studentRows || []) {
-      const p = profMap.get(s.user_id);
-      if (p?.account_status === "disabled") disabledStudents++;
-      else activeStudents++;
-    }
-
-    const activeOrUpcomingElections = (elecRows || []).filter(
-      (e) => e.election_type !== "NominationDrive" && (e.status === "active" || e.status === "upcoming"),
-    ).length;
-
-    const nowMs = Date.now();
-    const activeSessions = (sessRows || []).filter(
-      (s) => s.status === "active" && new Date(s.expires_at).getTime() > nowMs,
-    ).length;
-    const suspendedSessions = (sessRows || []).filter((s) =>
-      ["suspended", "SUSPENDED_PENDING_REVIEW", "ACCESS_SUSPENDED"].includes(s.status),
-    ).length;
-    const openAlerts = (procRows || []).filter(
-      (a) => a.review_status === "open" || a.review_status === "under_review",
-    ).length;
-
+    const { data, error } = await client().rpc("get_admin_dashboard_bundle");
+    if (error) throw error;
     return {
-      totalStudents: (studentRows || []).length,
-      verifiedStudents: activeStudents,
-      pendingStudents: disabledStudents,
-      activeOrUpcomingElections,
-      nominationsCount: (nomRows || []).length,
-      totalVotesCast: (vsRows || []).length,
-      activeSessions,
-      suspendedSessions,
-      openAlerts,
+      totalStudents: Number(data?.totalStudents || 0),
+      verifiedStudents: Number(data?.verifiedStudents || 0),
+      pendingStudents: Number(data?.pendingStudents || 0),
+      activeOrUpcomingElections: Number(data?.activeOrUpcomingElections || 0),
+      nominationsCount: Number(data?.nominationsCount || 0),
+      totalVotesCast: Number(data?.totalVotesCast || 0),
+      activeSessions: Number(data?.activeSessions || 0),
+      suspendedSessions: Number(data?.suspendedSessions || 0),
+      openAlerts: Number(data?.openAlerts || 0),
     };
   }
 
@@ -1167,6 +1087,7 @@
   }
 
   global.dvApi = {
+    fetchPublicBootstrapBundle,
     fetchPublicLandingStats,
     fetchPublicSettings,
     fetchPublicElections,
@@ -1187,8 +1108,6 @@
     activateElection,
     closeElection,
     reopenElection,
-    deleteUpcomingElection,
-    startVoting,
     adminDeleteElection,
     deleteUpcomingElection,
     adminDeleteStudent,

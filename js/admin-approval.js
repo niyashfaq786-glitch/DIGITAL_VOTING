@@ -147,7 +147,7 @@
       .join("");
 
     global.updateApprovalCount();
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(tbody);
   };
 
   global.decideAdmin = function decideAdmin(requestId, targetStatus) {

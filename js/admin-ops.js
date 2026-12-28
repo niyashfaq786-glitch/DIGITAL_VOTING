@@ -551,7 +551,7 @@
         })
         .join("");
 
-      setTimeout(() => global.lucide?.createIcons(), 50);
+      global.dvUi.refreshIcons(tb);
     } catch (err) {
       tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--danger)">${global.dvUi.esc(err?.message || "Failed to load voting monitor.")}</td></tr>`;
     }
@@ -613,13 +613,13 @@
         if (el && val !== undefined && val !== null) el.value = String(val);
       };
       setCb("procEnabled", pol?.proctoring_enabled !== false);
-      setCb("procCamReq", pol?.camera_required === true);
-      setCb("procMicReq", pol?.microphone_required === true);
+      setCb("procCamReq", pol?.camera_required !== false);
+      setCb("procMicReq", pol?.microphone_required !== false);
       setCb("procBrowserMon", pol?.browser_monitoring_enabled !== false);
       setCb("procFsMon", pol?.fullscreen_monitoring_enabled !== false);
       setCb("procNoiseMon", pol?.background_noise_monitoring_enabled !== false);
-      setNum("procTabMed", pol?.tab_switch_medium_threshold ?? 2);
-      setNum("procTabHigh", pol?.tab_switch_high_threshold ?? 5);
+      setNum("procTabMed", pol?.tab_switch_medium_threshold ?? 1);
+      setNum("procTabHigh", pol?.tab_switch_high_threshold ?? 1);
       setNum("procRetentionDays", pol?.recording_retention_days ?? 7);
     } catch (err) {
       global.showToast?.(err?.message || "Failed to load election proctoring policy.", "error");
@@ -642,15 +642,16 @@
     try {
       await global.dvApi.upsertElectionProctoringPolicy(eid, {
         proctoring_enabled: cb("procEnabled", true),
-        camera_required: cb("procCamReq", false),
-        microphone_required: cb("procMicReq", false),
-        ai_face_monitoring_enabled: cb("procCamReq", false),
-        multiple_face_detection_enabled: cb("procCamReq", false),
+        camera_required: cb("procCamReq", true),
+        microphone_required: cb("procMicReq", true),
+        ai_face_monitoring_enabled: cb("procCamReq", true),
+        multiple_face_detection_enabled: cb("procCamReq", true),
+        gaze_advisory_enabled: cb("procCamReq", true),
         background_noise_monitoring_enabled: cb("procNoiseMon", true),
         browser_monitoring_enabled: cb("procBrowserMon", true),
         fullscreen_monitoring_enabled: cb("procFsMon", true),
-        tab_switch_medium_threshold: num("procTabMed", 2),
-        tab_switch_high_threshold: num("procTabHigh", 5),
+        tab_switch_medium_threshold: num("procTabMed", 1),
+        tab_switch_high_threshold: num("procTabHigh", 1),
         recording_retention_days: num("procRetentionDays", 7),
       });
       global.showToast?.("Election proctoring policy saved.", "success");

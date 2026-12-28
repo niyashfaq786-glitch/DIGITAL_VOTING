@@ -179,7 +179,7 @@
         r.innerHTML = '<a href="#" class="btn btn-outline btn-sm" onclick="navigateTo(\'login\');return false">Login</a>';
       }
     }
-    setTimeout(() => global.lucide?.createIcons(), 50);
+    global.dvUi.refreshIcons(document.getElementById("navbar"));
   };
 
   global.renderVoteHistory = function renderVoteHistory(container) {

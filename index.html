@@ -5744,15 +5744,13 @@
       <div class="glass-solid" id="proctorBanner" role="status" aria-live="polite"
         style="padding:0.75rem 1rem;margin-bottom:1rem;font-size:0.8125rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
         <div style="display:flex;align-items:center;gap:0.5rem;flex:1;min-width:220px">
-          <span class="badge badge-info" id="proctorStatusBadge">Browser Proctoring</span>
+          <span class="badge badge-success" id="proctorStatusBadge">Auto Proctored</span>
           <span id="proctorMsg"></span>
-          <button class="btn btn-outline btn-sm hidden" id="proctorBtn" onclick="proctorRevalidate()" style="margin-left:0.5rem">Revalidate</button>
         </div>
         <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
           <video id="proctorCamPreview" autoplay playsinline muted style="display:none;width:72px;height:44px;border-radius:6px;object-fit:cover;border:1px solid var(--border)"></video>
           <div id="proctorConsentWrap" class="hidden" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary btn-sm" onclick="acceptProctoringConsent()">Enable Camera &amp; Continue</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="chooseAccessibleFallback()">Accessible Fallback</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="enableAndStartAutoProctoring()">Allow Camera &amp; Mic &amp; Vote</button>
           </div>
         </div>
       </div>
@@ -6358,9 +6356,7 @@
           </div>
           <!-- Proctoring -->
           <div class="admin-panel" id="admin-panel-proctoring">
-            <div class="glass-solid" style="padding:1rem;margin-bottom:1rem;font-size:0.8125rem">Monitoring runs only
-              during active voting. Browser signals are indicators, not proof. Events never include ballot choices.
-              Default retention: 30 days (subject to college policy). Camera/mic require explicit student consent only when enabled in an election policy below.</div>
+            <div class="glass-solid" style="padding:1rem;margin-bottom:1rem;font-size:0.8125rem">All proctoring protections (camera, microphone, multiple-face detection, tab switch, focus, and fullscreen monitoring) auto-enable during voting. Any violation immediately and permanently cancels the voter's session and reports it below. Events never include ballot choices.</div>
             <form class="glass-solid" style="padding:1rem;margin-bottom:1rem" onsubmit="saveAdminProctoringPolicy(event)">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem">
                 <div style="display:flex;align-items:center;gap:0.625rem;flex-wrap:wrap">
@@ -6371,15 +6367,15 @@
               </div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.625rem;font-size:0.8125rem">
                 <label class="form-check"><input type="checkbox" id="procEnabled" checked> Enable Proctoring</label>
-                <label class="form-check"><input type="checkbox" id="procCamReq"> Require Camera Consent</label>
-                <label class="form-check"><input type="checkbox" id="procMicReq"> Require Mic Consent</label>
+                <label class="form-check"><input type="checkbox" id="procCamReq" checked> Auto Camera &amp; Multi-Face</label>
+                <label class="form-check"><input type="checkbox" id="procMicReq" checked> Auto Microphone Access</label>
                 <label class="form-check"><input type="checkbox" id="procBrowserMon" checked> Tab / Focus Monitoring</label>
                 <label class="form-check"><input type="checkbox" id="procFsMon" checked> Fullscreen Monitoring</label>
                 <label class="form-check"><input type="checkbox" id="procNoiseMon" checked> Noise Advisory</label>
               </div>
               <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:0.75rem;font-size:0.8125rem">
-                <label>Warn Pause Threshold <input type="number" id="procTabMed" min="1" max="20" value="2" style="width:68px;margin-left:0.35rem"></label>
-                <label>Suspend Review Threshold <input type="number" id="procTabHigh" min="2" max="50" value="5" style="width:68px;margin-left:0.35rem"></label>
+                <label>Cancel Threshold <input type="number" id="procTabMed" min="1" max="20" value="1" style="width:68px;margin-left:0.35rem"></label>
+                <label>Report Threshold <input type="number" id="procTabHigh" min="1" max="50" value="1" style="width:68px;margin-left:0.35rem"></label>
                 <label>Retention (days) <input type="number" id="procRetentionDays" min="1" max="30" value="7" style="width:68px;margin-left:0.35rem"></label>
               </div>
             </form>
