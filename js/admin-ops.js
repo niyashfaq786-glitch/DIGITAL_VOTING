@@ -84,6 +84,7 @@
       global.dvUi.setText("dsTurnout", stats.totalVotesCast.toLocaleString());
       global.dvUi.setText("dsSuspended", stats.suspendedSessions.toLocaleString());
       global.dvUi.setText("dsAlerts", stats.openAlerts.toLocaleString());
+      global.updateAdminBellBadge?.(stats);
     } catch (err) {
       global.showToast?.(err?.message || "Failed to load dashboard totals.", "error");
     }
@@ -155,7 +156,8 @@
 
     if (!rows.length) {
       tb.innerHTML =
-        '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:2rem">No matching students found. Import a roster or adjust filters.</td></tr>';
+        '<tr><td colspan="8" class="text-muted" style="text-align:center;padding:2rem">No matching students found. Import a roster or adjust filters.</td></tr>';
+      global.syncStudentBulkSelection?.();
       return;
     }
 
@@ -174,6 +176,7 @@
         const editBtn = btn("openEditStudentModal", "Correct student identity", "edit-3");
 
         return `<tr>
+          <td style="width:36px"><input type="checkbox" class="stu-row-cb" value="${uidAttr}" onchange="syncStudentBulkSelection()" aria-label="Select ${esc(s.studentId)}"></td>
           <td class="font-medium td-sub">${esc(s.studentId)}</td>
           <td class="td-primary" data-label="Name">${esc(s.fullName)}</td>
           <td data-label="Department">${esc(s.department)}</td>
@@ -185,8 +188,75 @@
       })
       .join("");
 
+    global.syncStudentBulkSelection?.();
     global.dvUi.refreshIcons(tb);
   }
+
+  global.syncStudentBulkSelection = function syncStudentBulkSelection() {
+    const boxes = [...document.querySelectorAll(".stu-row-cb")];
+    const checked = boxes.filter((b) => b.checked);
+    const hdr = document.getElementById("stuSelectAll");
+    const delBtn = document.getElementById("stuBulkDeleteBtn");
+    const selAllBtn = document.getElementById("stuSelectAllBtn");
+    if (hdr) {
+      hdr.checked = boxes.length > 0 && checked.length === boxes.length;
+      hdr.indeterminate = checked.length > 0 && checked.length < boxes.length;
+    }
+    if (delBtn) {
+      delBtn.disabled = checked.length === 0;
+      delBtn.innerHTML = `<i data-lucide="trash-2" style="width:15px;height:15px"></i> Delete Selected (${checked.length})`;
+      global.dvUi.refreshIcons(delBtn);
+    }
+    if (selAllBtn) {
+      const allChecked = boxes.length > 0 && checked.length === boxes.length;
+      selAllBtn.innerHTML = `<i data-lucide="${allChecked ? "square" : "check-square"}" style="width:15px;height:15px"></i> ${allChecked ? "Clear Selection" : "Select All"}`;
+      global.dvUi.refreshIcons(selAllBtn);
+    }
+  };
+
+  global.toggleAllStudentsSelect = function toggleAllStudentsSelect(explicitChecked) {
+    const boxes = [...document.querySelectorAll(".stu-row-cb")];
+    if (!boxes.length) return;
+    const allChecked = boxes.every((b) => b.checked);
+    const target = typeof explicitChecked === "boolean" ? explicitChecked : !allChecked;
+    boxes.forEach((b) => {
+      b.checked = target;
+    });
+    global.syncStudentBulkSelection();
+  };
+
+  global.bulkDeleteStudents = function bulkDeleteStudents() {
+    if (!global.state?.isAdmin) return;
+    const selectedIds = [...document.querySelectorAll(".stu-row-cb:checked")].map((b) => b.value).filter(Boolean);
+    if (!selectedIds.length) {
+      global.showToast?.("Select at least one student to delete.", "info");
+      return;
+    }
+    global.askConfirm(
+      `Delete ${selectedIds.length} selected student(s)?`,
+      "Permanently deletes the selected Student IDs, login accounts, nominations, and unsubmitted sessions. Any student already registered as an election candidate is automatically protected.",
+      `Delete ${selectedIds.length} Students`,
+      async (reason) => {
+        const delBtn = document.getElementById("stuBulkDeleteBtn");
+        if (delBtn) delBtn.disabled = true;
+        try {
+          const res = await global.dvApi.adminDeleteStudents(selectedIds, reason);
+          const msg =
+            res.failed_count > 0
+              ? `Deleted ${res.deleted_count} student(s); ${res.failed_count} skipped (registered candidate).`
+              : `Deleted ${res.deleted_count} student account(s) permanently.`;
+          global.showToast?.(msg, res.failed_count > 0 ? "info" : "success");
+          await global.renderAdminStudentsTable(true);
+          Promise.allSettled([global.renderAdminDashboard?.()]);
+        } catch (err) {
+          global.showToast?.(err?.message || "Bulk delete failed.", "error");
+        } finally {
+          global.syncStudentBulkSelection?.();
+        }
+      },
+      true,
+    );
+  };
 
   let studentsLoadedOnce = false;
   global.renderAdminStudentsTable = async function renderAdminStudentsTable(forceReload) {
@@ -194,12 +264,16 @@
     if (!tb) return;
 
     if (!global.state?.isAdmin) {
-      tb.innerHTML = '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:2rem">Admin session required.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="8" class="text-muted" style="text-align:center;padding:2rem">Admin session required.</td></tr>';
       return;
     }
 
     if (!studentsLoadedOnce || forceReload === true) {
-      tb.innerHTML = '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:2rem">Loading students...</td></tr>';
+      if (!cachedStudents.length) {
+        tb.innerHTML = '<tr><td colspan="8" class="text-muted" style="text-align:center;padding:2rem">Loading students...</td></tr>';
+      } else {
+        renderStudentRowsFromCache();
+      }
       try {
         const res = await global.dvApi.fetchAdminStudentsData();
         cachedStudents = res.students || [];
@@ -208,7 +282,7 @@
         studentsLoadedOnce = true;
         syncStudentFilterOptions(cachedCatalog);
       } catch (err) {
-        tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--danger)">${global.dvUi.esc(err?.message || "Failed to load students.")}</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--danger)">${global.dvUi.esc(err?.message || "Failed to load students.")}</td></tr>`;
         return;
       }
     }
@@ -677,8 +751,8 @@
       tb.innerHTML = cachedAlerts
         .map((a) => {
           const isPendingReview = a.reviewStatus === "open" || a.reviewStatus === "under_review";
-          const isSuspended = ["paused", "suspended", "SUSPENDED_PENDING_REVIEW", "ACCESS_SUSPENDED"].includes(a.sessionStatus);
-          const canReactivate = isPendingReview && !a.ballotAccepted && isSuspended;
+          const isSuspended = ["paused", "suspended", "SUSPENDED_PENDING_REVIEW", "ACCESS_SUSPENDED", "revoked"].includes(a.sessionStatus);
+          const canReactivate = !a.ballotAccepted && isSuspended;
 
           const actionBtns = isPendingReview
             ? `<div class="table-actions">
@@ -690,6 +764,11 @@
                 <button onclick="alertAction(${Number(a.id)},'false_positive')" title="Mark false positive" aria-label="Mark false positive"><i data-lucide="check-circle" style="width:14px;height:14px"></i></button>
                 <button class="danger-btn" onclick="alertAction(${Number(a.id)},'KEEP_SUSPENDED')" title="Revoke unsubmitted session" aria-label="Keep suspended"><i data-lucide="shield-x" style="width:14px;height:14px"></i></button>
                 <button class="danger-btn" onclick="alertAction(${Number(a.id)},'SUSPEND_ACCESS')" title="Suspend voting access for session" aria-label="Suspend access"><i data-lucide="ban" style="width:14px;height:14px"></i></button>
+              </div>`
+            : canReactivate
+            ? `<div class="table-actions">
+                <button onclick="alertAction(${Number(a.id)},'APPROVE_RESUME')" title="Resume cancelled voting session" aria-label="Resume voting"><i data-lucide="play" style="width:14px;height:14px"></i></button>
+                <span class="text-xs text-muted">${esc(a.reviewNote || "Locked")}</span>
               </div>`
             : `<span class="text-xs text-muted">${esc(a.adminDecision ? `${a.adminDecision}: ` : "")}${esc(a.reviewNote || "Reviewed")}</span>`;
 

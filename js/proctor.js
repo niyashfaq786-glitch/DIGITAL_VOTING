@@ -406,13 +406,17 @@
         typeof document.documentElement.requestFullscreen === "function"
       ) {
         await document.documentElement.requestFullscreen().catch(() => {});
-        fullscreenArmed = !!document.fullscreenElement;
+        if (document.fullscreenElement) {
+          setTimeout(() => {
+            if (isVotingActivePage() && document.fullscreenElement) fullscreenArmed = true;
+          }, 900);
+        }
       }
       return stream;
     } finally {
       setTimeout(() => {
         awaitingPermissionPrompt = false;
-      }, 500);
+      }, 650);
     }
   }
 
@@ -476,7 +480,11 @@
         document.documentElement
           .requestFullscreen()
           .then(() => {
-            fullscreenArmed = !!document.fullscreenElement;
+            if (document.fullscreenElement) {
+              setTimeout(() => {
+                if (isVotingActivePage() && document.fullscreenElement) fullscreenArmed = true;
+              }, 900);
+            }
           })
           .catch(() => {})
           .finally(() => {

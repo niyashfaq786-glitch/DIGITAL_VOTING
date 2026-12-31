@@ -11,6 +11,9 @@
   <meta name="apple-mobile-web-app-title" content="Digital Vote">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230F7A55'/%3E%3Cpath d='M20 33l8 8 16-18' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <title>Digital Vote — Secure College Elections</title>
+  <link rel="preconnect" href="https://adntyyuzaeegmxvpxmdr.supabase.co" crossorigin>
+  <link rel="dns-prefetch" href="https://adntyyuzaeegmxvpxmdr.supabase.co">
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
   <link
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap"
     rel="stylesheet">
@@ -5656,11 +5659,26 @@
             <h1 id="dashGreeting">Good morning!</h1>
             <p>Here are your current election activities.</p>
           </div>
-          <div style="display:flex;gap:0.5rem"><button class="btn btn-ghost btn-sm" onclick="navigateTo('profile')"
+          <div style="display:flex;gap:0.5rem;align-items:center">
+            <div id="studentBellWrap" style="position:relative">
+              <button type="button" id="studentBellBtn" class="btn btn-ghost btn-icon" onclick="toggleStudentNotifications(event)" aria-label="Notifications" title="Notifications">
+                <i data-lucide="bell" style="width:18px;height:18px"></i>
+                <span id="studentNotifBadge" class="badge badge-danger hidden" style="position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;font-size:10px;line-height:16px">0</span>
+              </button>
+              <div id="studentNotifDropdown" class="glass-solid hidden" style="position:absolute;right:0;top:110%;width:300px;max-height:360px;overflow-y:auto;z-index:200;padding:0.25rem 0;box-shadow:var(--shadow-lg)">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:0.5rem 0.75rem;border-bottom:1px solid var(--border)">
+                  <strong style="font-size:0.8125rem">Notifications</strong>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:0.75rem" onclick="clearStudentNotifications()">Mark read</button>
+                </div>
+                <div id="studentNotifList"></div>
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="navigateTo('profile')"
               aria-label="Profile"><i data-lucide="user" style="width:16px;height:16px"></i> <span
                 class="btn-label">Profile</span></button><button class="btn btn-outline btn-sm"
               onclick="handleStudentLogout()" aria-label="Log out"><i data-lucide="log-out"
-                style="width:16px;height:16px"></i> <span class="btn-label">Logout</span></button></div>
+                style="width:16px;height:16px"></i> <span class="btn-label">Logout</span></button>
+          </div>
         </div>
       </div>
       <div class="dash-stats">
@@ -6042,8 +6060,19 @@
             <h2 id="adminPageTitle">Dashboard</h2>
           </div>
           <div class="admin-topbar-right">
-            <button class="btn btn-ghost btn-icon admin-bell" onclick="showToast('No new notifications.','info')"><i
-                data-lucide="bell" style="width:18px;height:18px"></i></button>
+            <div id="adminBellWrap" style="position:relative">
+              <button type="button" id="adminBellBtn" class="btn btn-ghost btn-icon admin-bell" onclick="toggleAdminNotifications(event)" aria-label="Notifications" title="Notifications">
+                <i data-lucide="bell" style="width:18px;height:18px"></i>
+                <span id="adminNotifBadge" class="badge badge-danger hidden" style="position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;font-size:10px;line-height:16px">0</span>
+              </button>
+              <div id="adminNotifDropdown" class="glass-solid hidden" style="position:absolute;right:0;top:110%;width:320px;max-height:380px;overflow-y:auto;z-index:200;padding:0.25rem 0;box-shadow:var(--shadow-lg)">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:0.5rem 0.75rem;border-bottom:1px solid var(--border)">
+                  <strong style="font-size:0.8125rem">Admin Notifications</strong>
+                  <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:0.75rem" onclick="clearAdminNotifications()">Mark read</button>
+                </div>
+                <div id="adminNotifList"></div>
+              </div>
+            </div>
             <div
               style="display:flex;align-items:center;gap:0.5rem;padding-left:0.5rem;border-left:1px solid var(--border);margin-left:0.25rem;cursor:pointer"
               onclick="navigateAdmin('admin-profile')" title="My Profile" class="admin-top-profile">
@@ -6268,6 +6297,10 @@
               </select>
             </div>
             <div class="admin-actions-row" style="margin-bottom:1.25rem">
+              <button type="button" class="btn btn-outline btn-sm" id="stuSelectAllBtn" onclick="toggleAllStudentsSelect()"><i
+                  data-lucide="check-square" style="width:15px;height:15px"></i> Select All</button>
+              <button type="button" class="btn btn-danger btn-sm" id="stuBulkDeleteBtn" onclick="bulkDeleteStudents()" disabled><i
+                  data-lucide="trash-2" style="width:15px;height:15px"></i> Delete Selected (0)</button>
               <button class="btn btn-primary btn-sm" onclick="document.getElementById('studentExcelInput').click()"><i
                   data-lucide="upload" style="width:16px;height:16px"></i> Import Students (CSV/XLSX)</button>
               <button class="btn btn-outline btn-sm" onclick="downloadImportTemplate()"><i data-lucide="file-down"
@@ -6281,6 +6314,7 @@
               <table class="admin-table">
                 <thead>
                   <tr>
+                    <th style="width:36px"><input type="checkbox" id="stuSelectAll" onchange="toggleAllStudentsSelect(this.checked)" aria-label="Select all students"></th>
                     <th>Student ID</th>
                     <th>Name</th>
                     <th>Department</th>
@@ -7355,8 +7389,9 @@
       state.notifPrefs.email = $('#notifyEmail').checked;
       state.notifPrefs.inApp = $('#notifyInApp').checked;
       state.notifPrefs.resultsReady = $('#notifyResults').checked;
+      try { localStorage.setItem('dv_notif_prefs', JSON.stringify(state.notifPrefs)); } catch {}
       closeModal('modalNotifications');
-      showToast('Notification preferences saved.', 'success');
+      showToast('Notification preferences saved.', 'success', { force: true });
     }
     /* ===== MODALS ===== */
     function syncBodyLock() { document.body.classList.toggle('modal-open', $$('.modal-overlay.open').length > 0) }
@@ -7699,6 +7734,7 @@
   <script src="js/admin-results.js"></script>
   <script src="js/admin-registration.js"></script>
   <script src="js/admin-approval.js"></script>
+  <script src="js/live-sync.js"></script>
 </body>
 
 </html>

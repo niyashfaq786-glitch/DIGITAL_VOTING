@@ -338,102 +338,16 @@
   /* ===== ADMIN NOMINATIONS ===== */
 
   async function fetchAdminNominationsData() {
-    const sb = client();
-    const [
-      { data: electionsRows, error: eErr },
-      { data: posRows, error: pErr },
-      { data: nomRows, error: nErr },
-      { data: stuRows, error: sErr },
-      { data: profRows, error: prErr },
-      { data: docRows, error: dErr },
-      { data: histRows, error: hErr },
-    ] = await Promise.all([
-      sb
-        .from("elections")
-        .select("id, title, election_type, status, nomination_starts_at, nomination_ends_at, candidate_list_published")
-        .order("created_at", { ascending: false }),
-      sb.from("positions").select("id, election_id, title, display_order").order("display_order", { ascending: true }),
-      sb
-        .from("nominations")
-        .select("id, election_id, position_id, student_user_id, manifesto, status, review_reason, is_manual_exceptional, reviewed_at, created_at")
-        .order("created_at", { ascending: false }),
-      sb.from("students").select("user_id, student_id, department, academic_year"),
-      sb.from("profiles").select("id, full_name"),
-      sb.from("nomination_documents").select("id, nomination_id, storage_path, file_name, mime_type, byte_size"),
-      sb
-        .from("nomination_history")
-        .select("nomination_id, actor_user_id, action, reason, created_at")
-        .order("created_at", { ascending: true }),
-    ]);
-
-    if (eErr) throw eErr;
-    if (pErr) throw pErr;
-    if (nErr) throw nErr;
-    if (sErr) throw sErr;
-    if (prErr) throw prErr;
-    if (dErr) throw dErr;
-    if (hErr) throw hErr;
-
-    const posByElec = new Map();
-    const posById = new Map();
-    for (const p of posRows || []) {
-      if (!posByElec.has(p.election_id)) posByElec.set(p.election_id, []);
-      posByElec.get(p.election_id).push(p);
-      posById.set(p.id, p);
-    }
-
-    const stuById = new Map((stuRows || []).map((s) => [s.user_id, s]));
-    const profById = new Map((profRows || []).map((p) => [p.id, p]));
-
-    const docsByNom = new Map();
-    for (const d of docRows || []) {
-      if (!docsByNom.has(d.nomination_id)) docsByNom.set(d.nomination_id, []);
-      docsByNom.get(d.nomination_id).push(d);
-    }
-
-    const histByNom = new Map();
-    for (const h of histRows || []) {
-      if (!histByNom.has(h.nomination_id)) histByNom.set(h.nomination_id, []);
-      histByNom.get(h.nomination_id).push({
-        ...h,
-        actorName: profById.get(h.actor_user_id)?.full_name || "System",
-      });
-    }
-
-    const pools = (electionsRows || []).map((e) => {
-      const positions = posByElec.get(e.id) || [];
-      return {
-        id: e.id,
-        title: e.title,
-        type: e.election_type,
-        status: e.status,
-        nomStart: e.nomination_starts_at || "",
-        nomEnd: e.nomination_ends_at || "",
-        candidateListPublished: !!e.candidate_list_published,
-        positions,
-        posList: positions.map((p) => p.title),
-      };
-    });
-
-    const poolByIdMap = new Map(pools.map((p) => [p.id, p]));
-
-    const nominations = (nomRows || []).map((n) => {
-      const stu = stuById.get(n.student_user_id);
-      const prof = profById.get(n.student_user_id);
-      return {
-        ...n,
-        studentId: stu?.student_id || "—",
-        name: prof?.full_name || "Student",
-        dept: stu?.department || "",
-        year: stu?.academic_year || "",
-        electionTitle: poolByIdMap.get(n.election_id)?.title || "—",
-        position: posById.get(n.position_id)?.title || "—",
-        docs: docsByNom.get(n.id) || [],
-        history: histByNom.get(n.id) || [],
-      };
-    });
-
-    return { pools, nominations };
+    const { data, error } = await client().rpc("get_admin_nominations_bundle");
+    if (error) throw error;
+    const pools = (data?.pools || []).map((e) => ({
+      ...e,
+      posList: (e.positions || []).map((p) => p.title),
+    }));
+    return {
+      pools,
+      nominations: data?.nominations || [],
+    };
   }
 
   async function configureNominationDrive({ electionId, title, nomStart, nomEnd, positions }) {
@@ -475,68 +389,16 @@
   /* ===== ADMIN ELECTION MANAGEMENT ===== */
 
   async function fetchAdminElections() {
-    const sb = client();
-    const [
-      { data: electionsRows, error: eErr },
-      { data: posRows, error: pErr },
-      { data: candRows, error: cErr },
-      { data: vsRows },
-    ] = await Promise.all([
-      sb
-        .from("elections")
-        .select(
-          "id, title, description, election_type, status, voting_starts_at, voting_ends_at, nomination_starts_at, nomination_ends_at, candidate_list_published, results_published_at, created_at",
-        )
-        .order("created_at", { ascending: false }),
-      sb.from("positions").select("id, election_id, title, display_order").order("display_order", { ascending: true }),
-      sb.from("candidates").select("id, election_id, is_published"),
-      sb.from("voter_status").select("election_id, has_voted").eq("has_voted", true),
-    ]);
-
-    if (eErr) throw eErr;
-    if (pErr) throw pErr;
-    if (cErr) throw cErr;
-
-    const posByElec = new Map();
-    for (const p of posRows || []) {
-      if (!posByElec.has(p.election_id)) posByElec.set(p.election_id, []);
-      posByElec.get(p.election_id).push(p);
-    }
-
-    const candCountByElec = new Map();
-    for (const c of candRows || []) {
-      if (c.is_published) {
-        candCountByElec.set(c.election_id, (candCountByElec.get(c.election_id) || 0) + 1);
-      }
-    }
-
-    const voteCountByElec = new Map();
-    for (const v of vsRows || []) {
-      voteCountByElec.set(v.election_id, (voteCountByElec.get(v.election_id) || 0) + 1);
-    }
-
-    return (electionsRows || []).map((e) => {
-      const positions = posByElec.get(e.id) || [];
-      const votes = voteCountByElec.get(e.id) || 0;
-      return {
-        id: e.id,
-        title: e.title,
-        description: e.description || "",
-        type: e.election_type,
-        status: e.status,
-        startDate: e.voting_starts_at || "TBD",
-        endDate: e.voting_ends_at || "TBD",
-        nomStart: e.nomination_starts_at || "",
-        nomEnd: e.nomination_ends_at || "",
-        candidateListPublished: !!e.candidate_list_published,
-        positions,
-        posList: positions.map((p) => p.title),
-        candidates: candCountByElec.get(e.id) || 0,
-        votes,
-        eligible: 0,
-        progress: 0,
-      };
-    });
+    const { data, error } = await client().rpc("get_admin_elections_bundle");
+    if (error) throw error;
+    return (data || []).map((e) => ({
+      ...e,
+      posList: (e.positions || []).map((p) => p.title),
+      candidates: Number(e.candidates || 0),
+      votes: Number(e.votes || 0),
+      eligible: 0,
+      progress: 0,
+    }));
   }
 
   async function createElectionWithPositions({
@@ -605,6 +467,13 @@
     return await global.dvInvokeEdge("admin-delete-student", {
       student_user_id: studentUserId,
       reason: reason || "Admin deleted student account",
+    });
+  }
+
+  async function adminDeleteStudents(studentUserIds, reason) {
+    return await global.dvInvokeEdge("admin-delete-student", {
+      student_user_ids: Array.isArray(studentUserIds) ? studentUserIds : [],
+      reason: reason || "Bulk deleted by administrator",
     });
   }
 
@@ -699,56 +568,17 @@
   }
 
   async function fetchAdminStudentsData() {
-    const sb = client();
-    const [{ data: stuRows, error: sErr }, { data: profRows, error: pErr }, { data: vsRows, error: vErr }, settings] =
-      await Promise.all([
-        sb
-          .from("students")
-          .select(
-            "user_id, student_id, registered_email, department, programme, academic_year, semester, batch, email_verified_at, last_verification_sent_at, created_at",
-          )
-          .order("student_id", { ascending: true }),
-        sb.from("profiles").select("id, full_name, account_status, avatar_url").eq("role", "student"),
-        sb.from("voter_status").select("student_user_id, election_id, has_voted").eq("has_voted", true),
-        fetchPublicSettings(),
-      ]);
-
-    if (sErr) throw sErr;
-    if (pErr) throw pErr;
-    if (vErr) throw vErr;
-
-    const profMap = new Map((profRows || []).map((p) => [p.id, p]));
-    const voteCountByUser = new Map();
-    for (const v of vsRows || []) {
-      voteCountByUser.set(v.student_user_id, (voteCountByUser.get(v.student_user_id) || 0) + 1);
-    }
-
-    const students = (stuRows || []).map((s) => {
-      const p = profMap.get(s.user_id) || {};
-      const status = p.account_status === "disabled" ? "disabled" : "active";
-
-      return {
-        userId: s.user_id,
-        studentId: s.student_id,
-        fullName: p.full_name || "—",
-        email: s.registered_email || "",
-        department: s.department || "",
-        programme: s.programme || "",
-        academicYear: s.academic_year || "",
-        semester: s.semester || "",
-        batch: s.batch || "",
-        accountStatus: status,
-        emailVerifiedAt: s.email_verified_at || null,
-        lastVerificationSentAt: s.last_verification_sent_at || null,
-        votedCount: voteCountByUser.get(s.user_id) || 0,
-        hasVotedAny: (voteCountByUser.get(s.user_id) || 0) > 0,
-      };
-    });
-
+    const { data, error } = await client().rpc("get_admin_students_bundle");
+    if (error) throw error;
+    const students = (data?.students || []).map((s) => ({
+      ...s,
+      votedCount: Number(s.votedCount || 0),
+      hasVotedAny: Number(s.votedCount || 0) > 0,
+    }));
     return {
       students,
-      catalog: settings?.academic_catalog || {},
-      collegeIdentity: settings?.college_identity || {},
+      catalog: data?.catalog || {},
+      collegeIdentity: data?.collegeIdentity || {},
     };
   }
 
@@ -814,57 +644,20 @@
   }
 
   async function fetchAdminMonitorData() {
-    const sb = client();
-    const [{ data: sessRows, error: sErr }, { data: stuRows, error: stErr }, { data: elecRows, error: eErr }, { data: vsRows, error: vErr }] =
-      await Promise.all([
-        sb
-          .from("voting_sessions")
-          .select("id, election_id, student_user_id, status, session_mode, started_at, expires_at, last_seen_at, ended_at, warning_count, tab_switch_count, window_blur_count, fullscreen_exit_count, interruption_count, revocation_reason, suspension_reason")
-          .order("last_seen_at", { ascending: false })
-          .limit(100),
-        sb.from("students").select("user_id, student_id"),
-        sb.from("elections").select("id, title"),
-        sb.from("voter_status").select("election_id, student_user_id, has_voted").eq("has_voted", true),
-      ]);
-
-    if (sErr) throw sErr;
-    if (stErr) throw stErr;
-    if (eErr) throw eErr;
-    if (vErr) throw vErr;
-
-    const stuMap = new Map((stuRows || []).map((s) => [s.user_id, s.student_id]));
-    const elecMap = new Map((elecRows || []).map((e) => [e.id, e.title]));
-    const votedSet = new Set((vsRows || []).map((v) => `${v.election_id}:${v.student_user_id}`));
+    const { data, error } = await client().rpc("get_admin_monitor_bundle");
+    if (error) throw error;
     const nowMs = Date.now();
-
-    const sessions = (sessRows || []).map((s) => ({
-      id: s.id,
-      electionId: s.election_id,
-      electionTitle: elecMap.get(s.election_id) || "—",
-      studentUserId: s.student_user_id,
-      studentId: stuMap.get(s.student_user_id) || "—",
-      status: s.status,
-      sessionMode: s.session_mode || "BROWSER_ONLY",
-      startedAt: s.started_at,
-      expiresAt: s.expires_at,
-      lastSeenAt: s.last_seen_at,
-      endedAt: s.ended_at,
-      warningCount: Number(s.warning_count || 0),
-      tabSwitchCount: Number(s.tab_switch_count || 0),
-      windowBlurCount: Number(s.window_blur_count || 0),
-      fullscreenExitCount: Number(s.fullscreen_exit_count || 0),
-      interruptionCount: Number(s.interruption_count || 0),
-      revocationReason: s.revocation_reason || s.suspension_reason || "",
-      ballotAccepted: votedSet.has(`${s.election_id}:${s.student_user_id}`),
+    const sessions = (data?.sessions || []).map((s) => ({
+      ...s,
       isLive:
         ["active", "paused", "suspended", "SUSPENDED_PENDING_REVIEW", "ACCESS_SUSPENDED"].includes(s.status) &&
-        new Date(s.expires_at).getTime() > nowMs,
+        new Date(s.expiresAt).getTime() > nowMs,
     }));
 
     return {
       activeCount: sessions.filter((s) => s.status === "active" && new Date(s.expiresAt).getTime() > nowMs).length,
       suspendedCount: sessions.filter((s) => ["suspended", "SUSPENDED_PENDING_REVIEW", "ACCESS_SUSPENDED"].includes(s.status)).length,
-      totalVotesCast: (vsRows || []).length,
+      totalVotesCast: Number(data?.totalVotesCast || 0),
       sessions,
     };
   }
@@ -880,57 +673,9 @@
   }
 
   async function fetchAdminProctoringData() {
-    const sb = client();
-    const [{ data: evRows, error: pErr }, { data: stuRows, error: stErr }, { data: elecRows, error: eErr }, { data: vsRows, error: vErr }, { data: sessRows, error: ssErr }] =
-      await Promise.all([
-        sb
-          .from("proctoring_events")
-          .select("id, voting_session_id, election_id, student_user_id, event_type, severity, review_status, review_note, reviewed_at, created_at")
-          .order("created_at", { ascending: false })
-          .limit(200),
-        sb.from("students").select("user_id, student_id"),
-        sb.from("elections").select("id, title"),
-        sb.from("voter_status").select("election_id, student_user_id, has_voted").eq("has_voted", true),
-        sb.from("voting_sessions").select("id, status, session_mode, tab_switch_count, window_blur_count, fullscreen_exit_count, interruption_count, suspension_reason, admin_decision"),
-      ]);
-
-    if (pErr) throw pErr;
-    if (stErr) throw stErr;
-    if (eErr) throw eErr;
-    if (vErr) throw vErr;
-    if (ssErr) throw ssErr;
-
-    const stuMap = new Map((stuRows || []).map((s) => [s.user_id, s.student_id]));
-    const elecMap = new Map((elecRows || []).map((e) => [e.id, e.title]));
-    const votedSet = new Set((vsRows || []).map((v) => `${v.election_id}:${v.student_user_id}`));
-    const sessMap = new Map((sessRows || []).map((s) => [s.id, s]));
-
-    return (evRows || []).map((ev) => {
-      const sess = sessMap.get(ev.voting_session_id) || {};
-      return {
-        id: ev.id,
-        votingSessionId: ev.voting_session_id,
-        sessionStatus: sess.status || "unknown",
-        sessionMode: sess.session_mode || "BROWSER_ONLY",
-        tabSwitchCount: Number(sess.tab_switch_count || 0),
-        windowBlurCount: Number(sess.window_blur_count || 0),
-        fullscreenExitCount: Number(sess.fullscreen_exit_count || 0),
-        interruptionCount: Number(sess.interruption_count || 0),
-        suspensionReason: sess.suspension_reason || "",
-        adminDecision: sess.admin_decision || "",
-        electionId: ev.election_id,
-        electionTitle: elecMap.get(ev.election_id) || "—",
-        studentUserId: ev.student_user_id,
-        studentId: stuMap.get(ev.student_user_id) || "—",
-        eventType: ev.event_type,
-        severity: Number(ev.severity || 1),
-        reviewStatus: ev.review_status,
-        reviewNote: ev.review_note || "",
-        reviewedAt: ev.reviewed_at || null,
-        createdAt: ev.created_at,
-        ballotAccepted: votedSet.has(`${ev.election_id}:${ev.student_user_id}`),
-      };
-    });
+    const { data, error } = await client().rpc("get_admin_proctoring_bundle");
+    if (error) throw error;
+    return Array.isArray(data) ? data : [];
   }
 
   async function reviewProctoringEvent(eventId, action, note) {
@@ -1111,6 +856,7 @@
     adminDeleteElection,
     deleteUpcomingElection,
     adminDeleteStudent,
+    adminDeleteStudents,
     getElectionProctoringPolicy,
     upsertElectionProctoringPolicy,
     updateProctoringSessionConsent,

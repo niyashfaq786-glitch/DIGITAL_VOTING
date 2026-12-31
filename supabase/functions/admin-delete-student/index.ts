@@ -19,75 +19,115 @@ Deno.serve(async (req: Request) => {
     const authRes = await requireActiveAdminMfa(req, admin);
     if (authRes instanceof Response) return authRes;
 
-    const body = (await req.json()) as { student_user_id?: string; reason?: string };
-    const studentUserId = String(body.student_user_id ?? "").trim();
+    const body = (await req.json()) as {
+      student_user_id?: string;
+      student_user_ids?: string[];
+      reason?: string;
+    };
     const reason = String(body.reason ?? "").trim() || "Removed by election administrator";
+    const requestedIds = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(body.student_user_ids) ? body.student_user_ids : []),
+          ...(body.student_user_id ? [body.student_user_id] : []),
+        ]
+          .map((x) => String(x ?? "").trim())
+          .filter(Boolean),
+      ),
+    );
 
-    if (!studentUserId) {
-      return jsonResponse({ error: "student_user_id is required." }, 400);
+    if (!requestedIds.length) {
+      return jsonResponse({ error: "student_user_id or student_user_ids is required." }, 400);
     }
 
-    const { data: student } = await admin
+    // Fetch student numbers for readable audit logging
+    const { data: studentRows } = await admin
       .from("students")
       .select("user_id, student_id")
-      .eq("user_id", studentUserId)
-      .maybeSingle();
+      .in("user_id", requestedIds);
+    const idToCode = new Map((studentRows ?? []).map((s) => [s.user_id, s.student_id]));
 
-    if (!student) {
-      return jsonResponse({ error: "Student not found." }, 404);
+    if (!idToCode.size) {
+      return jsonResponse({ error: "No matching student records found." }, 404);
     }
 
-    // Check if student holds an official candidate record (cannot orphan published ballot tallies)
-    const { data: stuNoms } = await admin
-      .from("nominations")
-      .select("id")
-      .eq("student_user_id", studentUserId);
-    const nomIds = (stuNoms ?? []).map((n) => n.id);
-    if (nomIds.length > 0) {
-      const { data: existingCand } = await admin
-        .from("candidates")
-        .select("id")
-        .in("nomination_id", nomIds)
-        .limit(1)
-        .maybeSingle();
-      if (existingCand) {
-        return jsonResponse(
-          { error: "Cannot delete this student because they are already a published election candidate. Delete the election first if needed." },
-          409,
-        );
-      }
-    }
-
-    // Purge dependent nomination history/docs cleanly before auth delete (blocks if registered candidate)
-    const { error: prepErr } = await admin.rpc("dv_prepare_delete_student", {
-      p_student_user_id: studentUserId,
+    // Single SQL batch check + cascade cleanup (blocks students who are registered election candidates)
+    const { data: prepData, error: prepErr } = await admin.rpc("dv_prepare_delete_students_bulk", {
+      p_student_user_ids: requestedIds,
     });
     if (prepErr) {
-      const msg = prepErr.message || "Unable to purge student records.";
-      return jsonResponse({ error: msg }, msg.includes("candidate") ? 409 : 500);
+      return jsonResponse({ error: prepErr.message || "Unable to prepare student deletion." }, 500);
     }
 
-    // Revoke any active sessions & delete auth user (cascades profiles & students)
-    await admin.auth.admin.signOut(studentUserId, "global").catch(() => {});
-    const { error: delErr } = await admin.auth.admin.deleteUser(studentUserId);
-    if (delErr) {
-      return jsonResponse({ error: delErr.message || "Failed to delete student account." }, 500);
+    const eligibleIds: string[] = Array.isArray(prepData?.eligible_ids) ? prepData.eligible_ids : [];
+    const blockedIds: string[] = Array.isArray(prepData?.blocked_ids) ? prepData.blocked_ids : [];
+
+    if (requestedIds.length === 1 && blockedIds.length === 1) {
+      return jsonResponse(
+        { error: "Cannot delete this student because they are already a published election candidate. Delete the election first if needed." },
+        409,
+      );
     }
 
+    const deletedIds: string[] = [];
+    const failed: { user_id: string; student_id?: string; error: string }[] = blockedIds.map((uid) => ({
+      user_id: uid,
+      student_id: idToCode.get(uid),
+      error: "Registered as election candidate",
+    }));
+
+    // Delete auth users concurrently in chunks of 10 (cascades profiles & students)
+    for (let i = 0; i < eligibleIds.length; i += 10) {
+      const chunk = eligibleIds.slice(i, i + 10);
+      const settled = await Promise.allSettled(
+        chunk.map(async (uid) => {
+          const { error: delErr } = await admin.auth.admin.deleteUser(uid);
+          if (delErr) throw new Error(delErr.message || "Failed to delete auth account");
+          return uid;
+        }),
+      );
+      settled.forEach((res, idx) => {
+        const uid = chunk[idx];
+        if (res.status === "fulfilled") {
+          deletedIds.push(uid);
+        } else {
+          failed.push({
+            user_id: uid,
+            student_id: idToCode.get(uid),
+            error: res.reason?.message || "Delete failed",
+          });
+        }
+      });
+    }
+
+    if (deletedIds.length === 0 && failed.length > 0) {
+      return jsonResponse({ error: failed[0].error || "Failed to delete student(s).", failed }, 409);
+    }
+
+    const deletedCodes = deletedIds.map((uid) => idToCode.get(uid) || uid);
     await admin.rpc("dv_service_audit_log", {
       p_actor_user_id: authRes.userId,
       p_actor_role: "admin",
-      p_action: `Deleted student ID ${student.student_id}`,
+      p_action:
+        deletedIds.length === 1
+          ? `Deleted student ID ${deletedCodes[0]}`
+          : `Bulk deleted ${deletedIds.length} students (${deletedCodes.slice(0, 5).join(", ")}${deletedCodes.length > 5 ? "..." : ""})`,
       p_module: "Students",
       p_target_type: "student",
-      p_target_id: student.student_id,
+      p_target_id: deletedCodes.slice(0, 10).join(","),
       p_reason: reason,
-      p_outcome: "success",
+      p_outcome: failed.length ? "partial" : "success",
     });
 
-    return jsonResponse({ deleted: true, student_id: student.student_id, user_id: studentUserId });
+    return jsonResponse({
+      deleted: true,
+      deleted_count: deletedIds.length,
+      failed_count: failed.length,
+      deleted_ids: deletedIds,
+      failed,
+    });
   } catch (err) {
     console.error("admin-delete-student error:", err instanceof Error ? err.message : "unknown");
-    return jsonResponse({ error: "Unable to delete student." }, 500);
+    return jsonResponse({ error: "Unable to delete student(s)." }, 500);
   }
 });

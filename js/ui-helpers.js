@@ -76,7 +76,8 @@
     return initialsAvatarDataUrl(candidate?.display_name || candidate?.name);
   }
 
-  function showToastSafe(msg, type) {
+  function showToastSafe(msg, type, opts) {
+    if (type !== "error" && !opts?.force && global.state?.notifPrefs?.inApp === false) return;
     const icons = { success: "check-circle", error: "alert-circle", info: "info" };
     const container = document.getElementById("toastContainer");
     if (!container) return;

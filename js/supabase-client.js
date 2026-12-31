@@ -15,8 +15,18 @@
     return;
   }
 
+  // Use window.sessionStorage so each browser tab keeps an isolated session (2+ accounts at once across tabs)
+  let tabStorage;
+  try {
+    tabStorage = global.sessionStorage;
+  } catch {
+    tabStorage = undefined;
+  }
+
   global.dvSupabase = global.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
     auth: {
+      storage: tabStorage,
+      storageKey: "dv-auth-tab-session",
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,

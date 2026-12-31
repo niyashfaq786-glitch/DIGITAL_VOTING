@@ -100,6 +100,7 @@
       }
       await global.loadStudentPortalContext(true);
       global.navigateTo("dashboard");
+      global.startLiveSync?.();
       global.showToast?.(`Welcome back, ${global.dvStudentContext?.profile?.full_name || studentId}!`, "success");
     } catch (err) {
       global.showToast?.(err?.message || "Invalid Student ID or password.", "error");
@@ -146,12 +147,17 @@
 
   global.handleStudentLogout = async function handleStudentLogout() {
     clearPendingCreds();
+    if (global.state?.voting?.sessionId && !global.state?.voting?.submitted) {
+      await global.dvApi.cancelVoting(global.state.voting.sessionId, "Student logged out").catch(() => {});
+    }
     global.state.isLoggedIn = false;
     global.state.studentId = "";
     global.state.studentUserId = "";
     global.state.votedElections = new Set();
+    global.nominations = [];
     global.dvStudentContext = null;
     await global.dvSupabase?.auth.signOut().catch(() => {});
+    global.startLiveSync?.();
     global.updateNavbarForLogin();
     global.navigateTo("landing");
     global.showToast?.("Logged out.", "info");

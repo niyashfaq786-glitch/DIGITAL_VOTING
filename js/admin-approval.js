@@ -280,6 +280,7 @@
 
       // navigateTo('admin') already invokes renderAdminDashboard via navigateAdmin; hydrate secondary panels asynchronously
       global.navigateTo("admin");
+      global.startLiveSync?.();
       Promise.allSettled([
         global.renderApprovals?.(),
         global.renderAdminProfile?.(),
@@ -296,6 +297,7 @@
   global.handleAdminLogout = async function handleAdminLogout() {
     if (global.state) global.state.isAdmin = false;
     await global.dvSupabase?.auth.signOut().catch(() => {});
+    global.startLiveSync?.();
     global.navigateTo?.("landing");
     global.showToast?.("Admin session ended.", "info");
   };
