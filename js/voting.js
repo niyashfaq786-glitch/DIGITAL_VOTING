@@ -69,11 +69,18 @@
           .catch(() => null);
       }
       const sess = await global.dvApi.startVoting(Number(eid));
+      if (preStream && sess?.policy?.proctoring_enabled === false) {
+        preStream.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+        preStream = null;
+      }
       global.state.voting = {
         electionId: Number(eid),
         sessionId: sess.session_id,
         sessionStatus: sess.status || "active",
         sessionMode: sess.session_mode || "AWAITING_CONSENT",
+        warningCount: Number(sess.warning_count || 0),
         expiresAt: sess.expires_at,
         idempotencyKey: crypto.randomUUID(),
         selections: {},

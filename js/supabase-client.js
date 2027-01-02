@@ -35,39 +35,59 @@
   });
 
   /**
-   * Call a Supabase Edge Function with optional bearer token (defaults to current session JWT).
+   * Internal Edge Function requester supporting JSON, multipart FormData, and binary Blob playback.
    */
-  global.dvInvokeEdge = async function dvInvokeEdge(fnName, body, explicitToken) {
+  global.dvInvokeEdgeRaw = async function dvInvokeEdgeRaw(fnName, opts) {
     const sb = global.dvSupabase;
     if (!sb) throw new Error("Backend client is unavailable.");
 
-    let token = explicitToken || null;
+    let token = opts?.explicitToken || null;
     if (!token) {
       const { data } = await sb.auth.getSession();
       token = data?.session?.access_token || null;
     }
 
-    const headers = {
-      "Content-Type": "application/json",
-      apikey: cfg.SUPABASE_ANON_KEY,
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    const headers = { apikey: cfg.SUPABASE_ANON_KEY };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    let bodyPayload;
+    if (opts?.formData instanceof FormData) {
+      bodyPayload = opts.formData;
+    } else {
+      headers["Content-Type"] = "application/json";
+      bodyPayload = JSON.stringify(opts?.body || {});
     }
 
     const res = await fetch(`${cfg.SUPABASE_URL}/functions/v1/${fnName}`, {
       method: "POST",
       headers,
-      body: JSON.stringify(body || {}),
+      body: bodyPayload,
     });
 
-    const payload = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = new Error(payload.error || payload.message || `Request failed (${res.status})`);
+      const errPayload = await res.json().catch(() => ({}));
+      const err = new Error(errPayload.error || errPayload.message || `Request failed (${res.status})`);
       err.status = res.status;
-      err.payload = payload;
+      err.payload = errPayload;
       throw err;
     }
-    return payload;
+
+    if (opts?.expectBlob) {
+      return {
+        blob: await res.blob(),
+        integrityVerified: res.headers.get("X-Integrity-Verified") === "true",
+        sha256: res.headers.get("X-SHA256-Checksum") || "",
+        encryptionMode: res.headers.get("X-Encryption-Mode") || "AES_256_GCM_SERVER_KEY",
+      };
+    }
+
+    return await res.json().catch(() => ({}));
+  };
+
+  /**
+   * Call a Supabase Edge Function with optional bearer token (defaults to current session JWT).
+   */
+  global.dvInvokeEdge = async function dvInvokeEdge(fnName, body, explicitToken) {
+    return await global.dvInvokeEdgeRaw(fnName, { body, explicitToken });
   };
 })(window);

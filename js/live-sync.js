@@ -269,12 +269,21 @@
         if (row.status === "active" && old.status && old.status !== "active") {
           pushStudentNotif({
             id: `vs-resumed-${row.id}-${Date.now()}`,
-            title: "Voting session resumed by Admin",
-            detail: "You may now cast your vote from the Dashboard.",
+            title: "Voting session approved & resumed",
+            detail: "Administrator resumed your voting session. Open Dashboard to vote.",
             page: "dashboard",
             level: "success",
           });
-          global.showToast?.("Administrator approved & resumed your voting session! You can vote now.", "success");
+          global.showToast?.("Administrator approved & resumed your voting session!", "success");
+        } else if (row.status === "REVOTE_AUTHORIZED") {
+          pushStudentNotif({
+            id: `vs-revote-${row.id}-${Date.now()}`,
+            title: "Revote Authorized by Admin",
+            detail: "You are authorized to start a new voting session from Dashboard.",
+            page: "dashboard",
+            level: "success",
+          });
+          global.showToast?.("Administrator authorized a revote! Start voting from your Dashboard.", "success");
         }
       } else if (table === "nominations" && row.student_user_id === uid && ev === "UPDATE" && row.status !== old.status) {
         const title = `Nomination ${String(row.status || "updated").replace(/_/g, " ")}`;

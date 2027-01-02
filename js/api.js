@@ -549,6 +549,54 @@
     return data;
   }
 
+  async function proctoringHeartbeat(sessionId, telemetry) {
+    const { data, error } = await client().rpc("proctoring_heartbeat", {
+      p_session_id: sessionId,
+      p_telemetry: telemetry && typeof telemetry === "object" ? telemetry : {},
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function uploadProctoringRecordingSegment({ sessionId, segmentIndex, blob, durationMs, sha256Checksum, includesAudio }) {
+    const fd = new FormData();
+    fd.append("voting_session_id", String(sessionId));
+    fd.append("segment_index", String(segmentIndex));
+    fd.append("duration_ms", String(Math.max(0, Math.round(durationMs || 0))));
+    if (sha256Checksum) fd.append("sha256_checksum", sha256Checksum);
+    fd.append("includes_audio", includesAudio ? "true" : "false");
+    fd.append("file", blob, `segment_${segmentIndex}.webm`);
+    return await global.dvInvokeEdgeRaw("proctoring-recording-upload", { formData: fd });
+  }
+
+  async function fetchAdminProctoringSessionDetail(sessionId) {
+    const { data, error } = await client().rpc("get_admin_proctoring_session_detail", {
+      p_session_id: sessionId,
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function fetchDecryptedRecordingBlobUrl(segmentId) {
+    const res = await global.dvInvokeEdgeRaw("proctoring-recording-playback", {
+      body: { action: "playback", segment_id: segmentId },
+      expectBlob: true,
+    });
+    return {
+      url: URL.createObjectURL(res.blob),
+      integrityVerified: res.integrityVerified,
+      sha256: res.sha256,
+      encryptionMode: res.encryptionMode,
+    };
+  }
+
+  async function cleanupExpiredProctoring(staleMinutes) {
+    return await global.dvInvokeEdge("proctoring-recording-playback", {
+      action: "cleanup_expired",
+      stale_minutes: Number(staleMinutes || 30),
+    });
+  }
+
   /* ===== ADMIN PHASE 9 OPERATIONS ===== */
 
   async function fetchAdminDashboardData() {
@@ -865,6 +913,11 @@
     cancelVoting,
     logProctoringEvent,
     revalidateVotingSession,
+    proctoringHeartbeat,
+    uploadProctoringRecordingSegment,
+    fetchAdminProctoringSessionDetail,
+    fetchDecryptedRecordingBlobUrl,
+    cleanupExpiredProctoring,
     fetchAdminDashboardData,
     fetchAdminStudentsData,
     adminResendStudentVerification,

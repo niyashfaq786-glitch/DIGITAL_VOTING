@@ -5761,14 +5761,25 @@
       </div>
       <div class="glass-solid" id="proctorBanner" role="status" aria-live="polite"
         style="padding:0.75rem 1rem;margin-bottom:1rem;font-size:0.8125rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
-        <div style="display:flex;align-items:center;gap:0.5rem;flex:1;min-width:220px">
-          <span class="badge badge-success" id="proctorStatusBadge">Auto Proctored</span>
-          <span id="proctorMsg"></span>
+        <div style="display:flex;flex-direction:column;gap:0.35rem;flex:1;min-width:240px">
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+            <span class="badge badge-success" id="proctorStatusBadge">Live Proctored</span>
+            <span id="proctorMsg"></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;font-size:0.7rem;color:var(--text-muted)">
+            <span class="badge badge-neutral" id="procChipCam">Cam: NOT_REQUESTED</span>
+            <span class="badge badge-neutral" id="procChipMic">Mic: NOT_REQUESTED</span>
+            <span class="badge badge-neutral" id="procChipAi">AI: IDLE</span>
+            <span class="badge badge-neutral" id="procChipRec">Rec: DISABLED</span>
+            <span class="badge badge-neutral" id="procChipDev">Net: ONLINE</span>
+          </div>
         </div>
         <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
           <video id="proctorCamPreview" autoplay playsinline muted style="display:none;width:72px;height:44px;border-radius:6px;object-fit:cover;border:1px solid var(--border)"></video>
           <div id="proctorConsentWrap" class="hidden" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary btn-sm" onclick="enableAndStartAutoProctoring()">Allow Camera &amp; Mic &amp; Vote</button>
+            <label id="proctorVideoRecConsentWrap" class="form-check hidden" style="margin:0;font-size:0.75rem"><input type="checkbox" id="proctorVideoRecConsentCb" onchange="toggleProctoringRecordingConsent('video', this.checked)"> Consent Video Rec (AES-256)</label>
+            <label id="proctorAudioRecConsentWrap" class="form-check hidden" style="margin:0;font-size:0.75rem"><input type="checkbox" id="proctorAudioRecConsentCb" onchange="toggleProctoringRecordingConsent('audio', this.checked)"> Consent Audio Rec</label>
+            <button type="button" class="btn btn-primary btn-sm" onclick="enableAndStartAutoProctoring()">Allow &amp; Start Proctoring</button>
           </div>
         </div>
       </div>
@@ -6358,22 +6369,33 @@
             </div>
             <div class="glass-solid" style="padding:1.25rem">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem">
-                <h3 style="font-size:1rem">Voting Sessions</h3>
-                <div style="display:flex;align-items:center;gap:0.75rem">
+                <h3 style="font-size:1rem">Live Proctoring Session Monitor</h3>
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
                   <span class="text-sm text-muted" id="monitorTime"></span>
-                  <button type="button" class="btn btn-outline btn-sm" onclick="renderMonitor()"><i data-lucide="refresh-cw"
-                      style="width:14px;height:14px"></i> Refresh</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="runProctoringCleanup()"><i data-lucide="shield-check" style="width:14px;height:14px"></i> Run Retention Cleanup</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="renderMonitor()"><i data-lucide="refresh-cw" style="width:14px;height:14px"></i> Refresh</button>
+                </div>
+              </div>
+              <div class="filter-bar" style="margin-bottom:0.75rem">
+                <input type="text" id="monitorSearch" placeholder="Filter by Student ID or name..." oninput="filterMonitorRows()" style="flex:1;min-width:180px" aria-label="Filter monitor sessions by student">
+                <select id="monitorElectionFilter" onchange="filterMonitorRows()" aria-label="Filter monitor sessions by election"><option value="">All Elections</option></select>
+                <div style="display:flex;gap:0.35rem;flex-wrap:wrap">
+                  <button type="button" class="btn btn-primary btn-sm" onclick="setMonitorStatusFilter('all', this)">All</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="setMonitorStatusFilter('active', this)">Active</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="setMonitorStatusFilter('suspended', this)">Suspended</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="setMonitorStatusFilter('completed', this)">Completed</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="setMonitorStatusFilter('ended', this)">Revote / Ended</button>
                 </div>
               </div>
               <div class="admin-table-wrap">
                 <table class="admin-table">
                   <thead>
                     <tr>
-                      <th>Student ID</th>
+                      <th>Student</th>
                       <th>Election</th>
-                      <th>Status</th>
+                      <th>Status &amp; Telemetry</th>
                       <th>Started</th>
-                      <th>Last Event</th>
+                      <th>Heartbeat</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -6390,7 +6412,7 @@
           </div>
           <!-- Proctoring -->
           <div class="admin-panel" id="admin-panel-proctoring">
-            <div class="glass-solid" style="padding:1rem;margin-bottom:1rem;font-size:0.8125rem">All proctoring protections (camera, microphone, multiple-face detection, tab switch, focus, and fullscreen monitoring) auto-enable during voting. Any violation immediately and permanently cancels the voter's session and reports it below. Events never include ballot choices.</div>
+            <div class="glass-solid" style="padding:1rem;margin-bottom:1rem;font-size:0.8125rem">Suspicious activity suspends unsubmitted sessions pending human review and never invalidates accepted ballots. Encrypted recordings use AES-256-GCM + SHA-256 integrity checks in private storage with full audit logging.</div>
             <form class="glass-solid" style="padding:1rem;margin-bottom:1rem" onsubmit="saveAdminProctoringPolicy(event)">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem">
                 <div style="display:flex;align-items:center;gap:0.625rem;flex-wrap:wrap">
@@ -6399,20 +6421,39 @@
                 </div>
                 <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="save" style="width:14px;height:14px"></i> Save Policy</button>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.625rem;font-size:0.8125rem">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:0.625rem;font-size:0.8125rem">
                 <label class="form-check"><input type="checkbox" id="procEnabled" checked> Enable Proctoring</label>
-                <label class="form-check"><input type="checkbox" id="procCamReq" checked> Auto Camera &amp; Multi-Face</label>
-                <label class="form-check"><input type="checkbox" id="procMicReq" checked> Auto Microphone Access</label>
+                <label class="form-check"><input type="checkbox" id="procCamReq" checked> Require Camera</label>
+                <label class="form-check"><input type="checkbox" id="procMicReq" checked> Require Microphone</label>
+                <label class="form-check"><input type="checkbox" id="procAiFaceMon" checked> AI Face Detection</label>
+                <label class="form-check"><input type="checkbox" id="procMultiFaceMon" checked> Multiple-Face Detection</label>
+                <label class="form-check"><input type="checkbox" id="procGazeMon"> Gaze Monitoring (Advisory)</label>
+                <label class="form-check"><input type="checkbox" id="procNoiseMon" checked> Background Noise Monitoring</label>
                 <label class="form-check"><input type="checkbox" id="procBrowserMon" checked> Tab / Focus Monitoring</label>
                 <label class="form-check"><input type="checkbox" id="procFsMon" checked> Fullscreen Monitoring</label>
-                <label class="form-check"><input type="checkbox" id="procNoiseMon" checked> Noise Advisory</label>
+                <label class="form-check"><input type="checkbox" id="procVidRec"> Video Recording (AES-256)</label>
+                <label class="form-check"><input type="checkbox" id="procAudRec"> Audio Recording (AES-256)</label>
               </div>
               <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:0.75rem;font-size:0.8125rem">
-                <label>Cancel Threshold <input type="number" id="procTabMed" min="1" max="20" value="1" style="width:68px;margin-left:0.35rem"></label>
-                <label>Report Threshold <input type="number" id="procTabHigh" min="1" max="50" value="1" style="width:68px;margin-left:0.35rem"></label>
-                <label>Retention (days) <input type="number" id="procRetentionDays" min="1" max="30" value="7" style="width:68px;margin-left:0.35rem"></label>
+                <label>Warning Limit <input type="number" id="procTabMed" min="1" max="50" value="1" style="width:68px;margin-left:0.35rem"></label>
+                <label>Suspension Threshold <input type="number" id="procTabHigh" min="1" max="100" value="1" style="width:68px;margin-left:0.35rem"></label>
+                <label>Face Absent Warn (s) <input type="number" id="procFaceMedSec" min="3" max="120" value="10" style="width:68px;margin-left:0.35rem"></label>
+                <label>Face Absent Suspend (s) <input type="number" id="procFaceHighSec" min="5" max="300" value="25" style="width:68px;margin-left:0.35rem"></label>
+                <label>Retention (1-30 days) <input type="number" id="procRetentionDays" min="1" max="30" value="7" style="width:68px;margin-left:0.35rem"></label>
               </div>
             </form>
+            <div class="filter-bar" style="margin-bottom:0.75rem">
+              <input type="text" id="alertSearch" placeholder="Filter alerts by Student ID or event..." oninput="filterSecurityAlerts()" style="flex:1;min-width:180px" aria-label="Filter security alerts">
+              <select id="alertElectionFilter" onchange="filterSecurityAlerts()" aria-label="Filter alerts by election"><option value="">All Elections</option></select>
+              <select id="alertQueueFilter" onchange="filterSecurityAlerts()" aria-label="Filter alert queue">
+                <option value="all">All Signals</option>
+                <option value="suspended">Suspended Sessions Queue</option>
+                <option value="pending">Pending Review Only</option>
+                <option value="face">Face &amp; Gaze Alerts</option>
+                <option value="noise">Background Noise Alerts</option>
+                <option value="browser">Tab / Focus / Fullscreen</option>
+              </select>
+            </div>
             <div class="admin-table-wrap">
               <table class="admin-table">
                 <thead>
@@ -6913,6 +6954,15 @@
             onclick="closeModal('modalNotifications')">Cancel</button><button type="submit" class="btn btn-primary">Save
             Preferences</button></div>
       </form>
+    </div>
+  </div>
+  <!-- Proctoring Session Details & Encrypted Playback Modal -->
+  <div class="modal-overlay" id="modalProctoringSessionDetail">
+    <div class="modal modal-lg">
+      <div id="procSessionDetailContent" class="modal-form" style="text-align:left"></div>
+      <div class="modal-actions" style="margin-top:1rem">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modalProctoringSessionDetail')">Close</button>
+      </div>
     </div>
   </div>
   <!-- Edit Student Identity Modal -->
